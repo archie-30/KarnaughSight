@@ -155,6 +155,13 @@ input[aria-invalid] { border-bottom-color: var(--err); }
 .kmap .cell rect { fill: var(--card-2); stroke: var(--stroke); transition: fill 140ms var(--ease-decel); }
 .kmap .cell:hover rect { fill: var(--accent-soft); }
 .kmap .cell.v1 rect { fill: var(--accent-soft); stroke: var(--accent); }
+.kmap .cell.diff rect { stroke: var(--err); stroke-width: 2.4; animation: diff-in 240ms var(--out) both; animation-delay: calc(var(--k) * 12ms); }
+@keyframes diff-in { from { stroke-opacity: 0; } to { stroke-opacity: 1; } }
+.diff-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--err) 35%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--err) 8%, var(--card)); color: var(--err); font: 600 12px var(--font); cursor: pointer; animation: fade 180ms var(--out) both; transition: background var(--t-fast) var(--out); }
+.diff-chip:hover { background: color-mix(in srgb, var(--err) 14%, var(--card)); }
+.diff-chip span { margin-left: 2px; font-size: 11px; opacity: .8; }
+.diff-chip[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .kmap .cell.diff rect, .diff-chip { animation: none; } }
 .kmap .cell.v2 rect { stroke-dasharray: 4 3; stroke: var(--text-3); }
 .kmap .cell:focus-visible rect { stroke: var(--accent); stroke-width: 2.5; }
 .kmap .val { fill: var(--text-3); font: 600 20px var(--mono); }
@@ -366,6 +373,11 @@ input.rolling::placeholder { color: transparent; }
 .ws-cmp.ok { color: var(--ok); }
 .ws-cmp.bad { color: var(--err); }
 .ws-cmp.muted { color: var(--text-2); }
+.ws-tt tr.bad td { background: color-mix(in srgb, var(--err) 10%, transparent); color: var(--err); }
+.ws-tt th.exp, .ws-tt td.exp { color: var(--text-2); border-left: 1px solid var(--stroke); }
+.ws-tt tr td.exp { color: var(--text-2); font-weight: 400; }
+.ws-tt tr.one td.f { color: var(--accent); font-weight: 700; }
+.ws-tt tr.bad td.f, .ws-tt tr.bad td.exp { color: var(--err); font-weight: 700; }
 
 /* 麵包板（v0.8.0，照 Tinkercad 範本：扁平向量風） */
 .bb-app { display: flex; flex-direction: column; user-select: none; -webkit-user-select: none; }

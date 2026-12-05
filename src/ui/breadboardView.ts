@@ -7,6 +7,8 @@ import { autoBuild, type AutoResult, type Lit } from '../logic/autoWire';
 
 export interface BbHooks {
   getMain: () => { vars: string[]; values: number[] };
+  /** 在主畫面的卡諾圖上標出和接線結果不同的格子（最小項編號） */
+  markDiff?: (ms: number[]) => void;
   sendExpr: (expr: string) => void;
   reduced: () => boolean;
   /** 上一步／下一步是否可用（標題列按鈕共用） */
@@ -1015,20 +1017,31 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     if (!d.ok) { box.innerHTML = `<p class="ws-err">${d.error}</p>`; return; }
     const k = d.switches.length, vars = d.switches.map((s) => s.label!);
     let extra = '';
+    let diffMs: number[] | null = null;
     if (d.leds.length === 1) {
       const values = d.rows.map((r) => r[0] as number);
       const expr = coverToString(minimize(values, k).cover, vars, values);
       let cmp: string;
-      if (mn.vars.length === k) {
-        const diff = values.flatMap((v, m) => (mn.values[m] !== 2 && mn.values[m] !== v ? [m] : []));
-        cmp = diff.length ? `<p class="ws-cmp bad">和主畫面的函數不同：差在最小項 ${diff.map((m) => 'm' + m).join('、')}</p>` : `<p class="ws-cmp ok">和主畫面的函數相同（任意項不計）</p>`;
-      } else cmp = `<p class="ws-cmp muted">主畫面是 ${mn.vars.length} 個變數，你的電路是 ${k} 個，無法直接比較</p>`;
+      // 電路沒用到最後幾個變數時，推導表只有前 k 個變數：主畫面第 m 列對應推導表第 m >> (n-k) 列
+      if (mn.vars.length >= k && mn.vars.length > 0) {
+        const nm = mn.vars.length, sh = nm - k;
+        diffMs = mn.values.flatMap((v, m) => (v !== 2 && v !== values[m >> sh] ? [m] : []));
+        cmp = diffMs.length
+          ? `<p class="ws-cmp bad">和主畫面的函數有 ${diffMs.length} 列不同（下表紅色列）</p><button class="btn" id="bb-mark">在卡諾圖上標出</button>`
+          : `<p class="ws-cmp ok">和主畫面的函數完全相同（任意項不計）</p>`;
+      } else cmp = `<p class="ws-cmp muted">主畫面是 ${mn.vars.length} 個變數，你的電路用了 ${k} 個，無法直接比較</p>`;
       extra = `<div class="result small"><span class="fx">${d.leds[0].label} =</span> <span class="expr">${expr.replace(/([A-E])'/g, '<span class="ov">$1</span>')}</span></div>${cmp}<button class="btn" id="bb-send">把最簡式送到主畫面</button>`;
     }
+    // 主畫面同樣變數數時，推導表多一欄「主畫面」並把不同的列標紅
+    const mn2 = hooks.getMain();
+    const cmpCol = d.leds.length === 1 && mn2.vars.length === k && k > 0;
+    const badRows = new Set<number>(cmpCol ? diffMs ?? [] : []);
+    const expOf = (m: number) => (mn2.values[m] === 2 ? '×' : String(mn2.values[m]));
     box.innerHTML = `${d.burnt ? '<p class="ws-err">有 LED 沒有串聯電阻，實際上會燒壞。</p>' : ''}${extra}
-      <div class="tt-wrap ws-tt"><table class="tt ws-fade"><thead><tr>${vars.map((v) => `<th>${v}</th>`).join('')}${d.leds.map((l) => `<th>${l.label}</th>`).join('')}</tr></thead><tbody>
-        ${d.rows.map((r, m) => `<tr class="${r[0] === 1 ? 'one' : ''}" style="--k:${m}">${vars.map((_, i) => `<td>${(m >> (k - 1 - i)) & 1}</td>`).join('')}${r.map((v) => `<td class="f">${v}</td>`).join('')}</tr>`).join('')}
+      <div class="tt-wrap ws-tt"><table class="tt ws-fade"><thead><tr>${vars.map((v) => `<th>${v}</th>`).join('')}${d.leds.map((l) => `<th>${l.label}</th>`).join('')}${cmpCol ? '<th class="exp" title="主畫面的函數值">主畫面</th>' : ''}</tr></thead><tbody>
+        ${d.rows.map((r, m) => `<tr class="${r[0] === 1 ? 'one' : ''}${badRows.has(m) ? ' bad' : ''}" style="--k:${m}">${vars.map((_, i) => `<td>${(m >> (k - 1 - i)) & 1}</td>`).join('')}${r.map((v) => `<td class="f">${v}</td>`).join('')}${cmpCol ? `<td class="exp">${expOf(m)}</td>` : ''}</tr>`).join('')}
       </tbody></table></div>`;
+    box.querySelector('#bb-mark')?.addEventListener('click', () => hooks.markDiff?.(diffMs ?? []));
     const send = box.querySelector('#bb-send');
     if (send) send.addEventListener('click', () => hooks.sendExpr(coverToString(minimize(d.rows.map((r) => r[0] as number), k).cover, vars, d.rows.map((r) => r[0] as number))));
   }

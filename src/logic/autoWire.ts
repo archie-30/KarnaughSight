@@ -64,8 +64,10 @@ export function autoBuild(n: number, terms: Lit[][], startId: number): AutoResul
   const masks = [0, 7, 2, 5];
   const plans: Opts[] = [];
   if (nChips <= 4) for (const gap of [1, 2, 3]) for (const m of masks) plans.push({ boards: 1, split: nChips, gap, tries: 28, topFirst: mk(m) });
-  const splits = [...new Set([notChips(n, terms), Math.ceil(nChips / 2)])].filter((x) => x >= 1 && x < nChips && x <= 5 && nChips - x <= 5);
-  for (const sp of splits) for (const m of masks) for (const gap of [4, 3]) plans.push({ boards: 2, split: sp, gap, tries: 40, topFirst: mk(m) });
+  // 晶片少：上板放 NOT＋一顆 AND，板子較短；晶片多：上板只放 NOT，空出來當訊號的「匯流排」
+  const nc = notChips(n, terms);
+  const splits = [...new Set(nChips >= 6 ? [nc, nc + 1] : [nc + 1, nc, Math.ceil(nChips / 2)])].filter((x) => x >= 1 && x < nChips && x <= 5 && nChips - x <= 5);
+  for (const sp of splits) for (const gap of sp === nc ? [4, 3] : [3, 4]) for (const m of masks) plans.push({ boards: 2, split: sp, gap, tries: 40, topFirst: mk(m) });
   for (const o of plans) {
     if (best && (o.boards > (best.ok ? best.boards : 2) || Date.now() - t0 > 500)) break;
     if (Date.now() - t0 > 5000) break;

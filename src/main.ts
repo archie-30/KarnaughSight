@@ -91,7 +91,7 @@ function shell() {
             </div>
           </section>
           <section class="card panel reveal" id="p-map" style="--d:1">
-            <div class="card-head">${H('卡諾圖')}<span class="badge" id="b-map"></span></div>
+            <div class="card-head">${H('卡諾圖')}<div class="actions"><button class="diff-chip" id="diff-chip" hidden title="清除標記">和接線不同：<b></b> 格<span aria-hidden="true">✕</span></button><span class="badge" id="b-map"></span></div></div>
             <div class="map-tools">
               <span class="hint">變數數量</span>
               <div class="seg" id="seg" role="group" aria-label="變數數量"><span class="seg-thumb" aria-hidden="true"></span>
@@ -189,6 +189,17 @@ let restoring = false;
 let view: 0 | 1 = 0;
 let wireHist = { u: false, r: false };
 let wireApi: { undo: () => void; redo: () => void; syncHist: () => void } | null = null;
+/** 接線頁送來的「和接線不同」的格子；主畫面的函數一改就自動清掉 */
+let diffMarks: { ms: Set<number>; sig: string } | null = null;
+const valSig = () => `${state.vars.length}|${state.values.join('')}`;
+function applyDiff() {
+  if (diffMarks && diffMarks.sig !== valSig()) diffMarks = null;
+  document.querySelectorAll<SVGGElement>('#kmap-body .cell').forEach((g) => g.classList.toggle('diff', !!diffMarks?.ms.has(+g.dataset.m!)));
+  const chip = document.querySelector<HTMLElement>('#diff-chip');
+  if (!chip) return;
+  chip.hidden = !diffMarks;
+  if (diffMarks) chip.querySelector('b')!.textContent = String(diffMarks.ms.size);
+}
 const ICON_BOARD = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M2 3.5h12v9H2zm1.2 1.2v6.6h9.6V4.7zM4.5 6h1.2v1.2H4.5zm2.3 0H8v1.2H6.8zm2.3 0h1.2v1.2H9.1zm2.3 0h1.2v1.2h-1.2zM4.5 8.8h1.2V10H4.5zm2.3 0H8V10H6.8zm2.3 0h1.2V10H9.1zm2.3 0h1.2V10h-1.2z"/></svg>';
 function syncHistBtns() {
   $<HTMLButtonElement>('#undo').disabled = view === 1 ? !wireHist.u : hpos <= 0;
@@ -278,6 +289,7 @@ function renderAll(focus?: { sel: string; m: string }) {
     const body = $('#kmap-body');
     const oldWrap = lastN > n && !pendingAnim ? (body.firstElementChild?.cloneNode(true) as HTMLElement | null) : null;
     body.innerHTML = renderKmap(vars, values, isConst === null ? res.cover : []);
+    applyDiff();
     if (oldWrap) {
       // 變數減少：被拿掉的格子留在原位，縮小淡出後移除
       const nl = layoutFor(n), layers = n === 5 ? 2 : 1;
@@ -530,6 +542,12 @@ shell();
     reduced,
     histChanged: (u, r) => { wireHist = { u, r }; if (view === 1) syncHistBtns(); },
     getMain: () => ({ vars: state.vars, values: state.values }),
+    markDiff: (ms: number[]) => {
+      diffMarks = { ms: new Set(ms), sig: valSig() };
+      show(0);
+      applyDiff();
+      document.querySelector('#p-map')?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'nearest' });
+    },
     sendExpr: (expr: string) => {
       state.expr = expr;
       $<HTMLInputElement>('#expr').value = expr;
@@ -541,6 +559,7 @@ shell();
   wireApi = ws;
   // 「放到麵包板」：先切到接線頁，下一格再排線（排線可能要零點幾秒，先讓畫面換過去）
   document.addEventListener('click', (e) => {
+    if ((e.target as Element).closest?.('#diff-chip')) { diffMarks = null; applyDiff(); return; }
     if (!(e.target as Element).closest?.('#to-board')) return;
     const n = state.vars.length;
     const terms = minimize(state.values, n).cover.map((p) => termLiterals(p, n));
