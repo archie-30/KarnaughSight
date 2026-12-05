@@ -190,7 +190,21 @@ function renderAll(focus?: { sel: string; m: string }) {
     setBadge($('#b-map'), src === 'map', '同步', changedSrc);
     $('#legend').innerHTML = res.cover.map((p, i) => `<span class="lg g${i % GROUP_COLORS}t"><i></i>${termHtml(p, vars)}</span>`).join('');
     const body = $('#kmap-body');
+    const oldWrap = lastN > n && !pendingAnim ? (body.firstElementChild?.cloneNode(true) as HTMLElement | null) : null;
     body.innerHTML = renderKmap(vars, values, isConst === null ? res.cover : []);
+    if (oldWrap) {
+      // 變數減少：被拿掉的格子留在原位，縮小淡出後移除
+      const nl = layoutFor(n), layers = n === 5 ? 2 : 1;
+      oldWrap.classList.add('ghost');
+      let any = false;
+      oldWrap.querySelectorAll<SVGGElement>('.cell').forEach((g) => {
+        if (+g.dataset.l! >= layers || +g.dataset.r! >= nl.rows || +g.dataset.c! >= nl.cols) { g.classList.add('gone'); any = true; }
+      });
+      if (any && !reduced()) {
+        body.appendChild(oldWrap);
+        window.setTimeout(() => oldWrap.remove(), 420);
+      }
+    }
     const wrap = body.firstElementChild as HTMLElement | null;
     if (wrap && lastN) {
       if (pendingAnim) wrap.classList.add('swap');
@@ -302,7 +316,15 @@ function bind() {
     batch(['#p-res'], () => {
       procOpen = !procOpen;
       t.setAttribute('aria-expanded', String(procOpen));
-      $('#proc-body').hidden = !procOpen;
+      const pb = $('#proc-body');
+      pb.classList.remove('show');
+      pb.hidden = !procOpen;
+      if (procOpen) {
+        // 內容一行一行依序出現
+        pb.querySelectorAll<HTMLElement>('.step-no, h3, .eq, .round-t, .lead-p, .result, p').forEach((el, i) => el.style.setProperty('--k', String(Math.min(i, 24))));
+        void pb.offsetWidth;
+        pb.classList.add('show');
+      }
     });
   });
   $('#p-circ').addEventListener('click', (e) => {
