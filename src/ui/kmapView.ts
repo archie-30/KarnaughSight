@@ -37,7 +37,7 @@ export function renderKmap(vars: string[], values: number[], cover: Implicant[])
         const v = values[m];
         const x = LEFT + c * CELL, y = TOP + r * CELL;
         const label = v === 2 ? 'X' : String(v);
-        s += `<g class="cell v${v}" data-m="${m}" style="--k:${r * L.cols + c}" tabindex="0" role="button" aria-label="m${m} = ${label}，按下切換">
+        s += `<g class="cell v${v}" data-m="${m}" data-l="${layer}" data-r="${r}" data-c="${c}" style="--k:${r * L.cols + c}" tabindex="0" role="button" aria-label="m${m} = ${label}，按下切換">
           <rect x="${x + 1}" y="${y + 1}" width="${CELL - 2}" height="${CELL - 2}" rx="6"/>
           <text x="${x + CELL / 2}" y="${y + CELL / 2 + 6}" text-anchor="middle" class="val">${label}</text>
           <text x="${x + CELL - 6}" y="${y + 13}" text-anchor="end" class="mi">${m}</text>

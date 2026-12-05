@@ -109,6 +109,11 @@ input[aria-invalid] { border-bottom-color: var(--err); }
 .map-tools .btn { margin-left: auto; }
 .legend { min-height: 0; margin-bottom: 8px; }
 .kmap-wrap.swap .cell { animation: cell-in 480ms var(--spring-bounce) both; animation-delay: calc(var(--k) * 10ms); transform-box: fill-box; transform-origin: center; }
+.kmap-wrap.swap-new .cell.new { animation: cell-in 480ms var(--spring-bounce) both; animation-delay: calc(var(--k) * 10ms); transform-box: fill-box; transform-origin: center; }
+.kmap-wrap.swap-new .g { animation: fade 280ms var(--ease-decel) 260ms both; }
+.tt.swap tbody tr { animation: row-in 380ms var(--spring-smooth) both; animation-delay: calc(var(--k) * 12ms); }
+@keyframes row-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tt.swap tbody tr, .kmap-wrap.swap-new .cell.new { animation: none; } }
 .kmap-wrap.swap .g { animation: fade 280ms var(--ease-decel) 260ms both; }
 @keyframes cell-in { from { transform: scale(0.55); opacity: 0; } 20% { opacity: 1; } to { transform: none; opacity: 1; } }
 
@@ -160,7 +165,7 @@ input[aria-invalid] { border-bottom-color: var(--err); }
 
 /* 真值表 */
 summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
-.tt-wrap { overflow: auto; max-height: 320px; margin-top: 10px; }
+.tt-wrap { overflow: hidden auto; max-height: 320px; margin-top: 10px; }
 .tt { width: 100%; border-collapse: collapse; font: 14px var(--mono); }
 .tt th, .tt td { padding: 4px 16px; text-align: center; border-bottom: 1px solid var(--stroke); }
 .tt th { position: sticky; top: 0; background: var(--card); color: var(--text-2); }
@@ -295,3 +300,6 @@ body.is-dragging .col { min-height: 120px; }
 .gate-note { margin: 8px 0 0; font-size: 12px; color: var(--text-2); }
 .err { font-size: 12px; min-height: 0; margin: 4px 0 0; }
 .err:empty { display: none; }
+.gate-body.show .gate-card { animation: cell-in 480ms var(--spring-bounce) both; animation-delay: calc(var(--k) * 45ms); }
+.gate-body.show .gate-note { animation: fade 300ms var(--ease-decel) 400ms both; }
+@media (prefers-reduced-motion: reduce) { .gate-body.show .gate-card, .gate-body.show .gate-note { animation: none; } }

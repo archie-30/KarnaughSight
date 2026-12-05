@@ -1,30 +1,19 @@
-// 區塊拖曳排版：按住標題左側色條拖動，可換位置或換欄；排版存在 localStorage。
+// 區塊拖曳排版：按住標題左側色條拖動，可換位置或換欄；不保存，重新整理即回預設。
 // 不使用函式庫：Pointer Events + FLIP 動畫（Web Animations API）。
 export interface Layout { left: string[]; right: string[] }
 
-const KEY = 'ks-layout-v1';
 export const DEFAULT_LAYOUT: Layout = {
   left: ['p-expr', 'p-map', 'p-tt'],
   right: ['p-res', 'p-circ'],
 };
 const clone = (l: Layout): Layout => ({ left: [...l.left], right: [...l.right] });
 
-function sanitize(x: unknown): Layout {
-  const all = [...DEFAULT_LAYOUT.left, ...DEFAULT_LAYOUT.right];
-  const o = x as { left?: unknown; right?: unknown } | null;
-  if (o && Array.isArray(o.left) && Array.isArray(o.right)) {
-    const flat = [...o.left, ...o.right] as string[];
-    if (flat.length === all.length && all.every((id) => flat.filter((f) => f === id).length === 1)) {
-      return { left: o.left as string[], right: o.right as string[] };
-    }
-  }
+
+// 不保存版面：每次重新整理都回到預設
+export function loadLayout(): Layout {
   return clone(DEFAULT_LAYOUT);
 }
-
-export function loadLayout(): Layout {
-  try { return sanitize(JSON.parse(localStorage.getItem(KEY) ?? 'null')); } catch { return clone(DEFAULT_LAYOUT); }
-}
-const saveLayout = (l: Layout) => { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch { /* 無痕模式等情況略過 */ } };
+const saveLayout = (_l: Layout) => { /* 不記憶 */ };
 
 const cols = () => [...document.querySelectorAll<HTMLElement>('.col')];
 const ids = (col: HTMLElement) => [...col.children].filter((c) => c.classList.contains('panel')).map((c) => c.id);
@@ -74,7 +63,6 @@ export function flip(mutate: () => void, skip?: HTMLElement) {
 
 export function resetLayout() {
   flip(() => applyLayout(DEFAULT_LAYOUT));
-  try { localStorage.removeItem(KEY); } catch { /* ignore */ }
   syncReset();
 }
 
