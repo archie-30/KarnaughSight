@@ -1,0 +1,138 @@
+// 布林式解析：! ~ ' 為 NOT；* & · 或相鄰為 AND；+ | 為 OR；^ ⊕ 為 XOR；0 / 1 為常數
+export type Expr =
+  | { t: 'const'; v: 0 | 1 }
+  | { t: 'var'; name: string }
+  | { t: 'not'; a: Expr }
+  | { t: 'and' | 'or' | 'xor'; a: Expr; b: Expr };
+
+export class ParseError extends Error {}
+
+type Tok = { k: 'var' | 'const' | 'not' | 'and' | 'or' | 'xor' | 'lp' | 'rp' | 'post'; v?: string };
+
+const MAX_VARS = 5;
+
+function tokenize(src: string): Tok[] {
+  const out: Tok[] = [];
+  for (const ch of src) {
+    if (/\s/.test(ch)) continue;
+    if (/[A-Za-z]/.test(ch)) out.push({ k: 'var', v: ch.toUpperCase() });
+    else if (ch === '0' || ch === '1') out.push({ k: 'const', v: ch });
+    else if (ch === '!' || ch === '~' || ch === '¬') out.push({ k: 'not' });
+    else if (ch === "'" || ch === '’' || ch === '′') out.push({ k: 'post' });
+    else if (ch === '*' || ch === '&' || ch === '·' || ch === '∧' || ch === '.') out.push({ k: 'and' });
+    else if (ch === '+' || ch === '|' || ch === '∨') out.push({ k: 'or' });
+    else if (ch === '^' || ch === '⊕') out.push({ k: 'xor' });
+    else if (ch === '(' || ch === '（') out.push({ k: 'lp' });
+    else if (ch === ')' || ch === '）') out.push({ k: 'rp' });
+    else throw new ParseError(`無法辨識的符號「${ch}」`);
+  }
+  return out;
+}
+
+export function parse(src: string): Expr {
+  const toks = tokenize(src);
+  if (toks.length === 0) throw new ParseError('請輸入布林式');
+  let i = 0;
+  const peek = () => toks[i];
+
+  const startsPrimary = (t?: Tok) => !!t && (t.k === 'var' || t.k === 'const' || t.k === 'lp' || t.k === 'not');
+
+  function parseOr(): Expr {
+    let a = parseXor();
+    while (peek()?.k === 'or') {
+      i++;
+      a = { t: 'or', a, b: parseXor() };
+    }
+    return a;
+  }
+  function parseXor(): Expr {
+    let a = parseAnd();
+    while (peek()?.k === 'xor') {
+      i++;
+      a = { t: 'xor', a, b: parseAnd() };
+    }
+    return a;
+  }
+  function parseAnd(): Expr {
+    let a = parseUnary();
+    for (;;) {
+      const t = peek();
+      if (t?.k === 'and') {
+        i++;
+        a = { t: 'and', a, b: parseUnary() };
+      } else if (startsPrimary(t)) {
+        a = { t: 'and', a, b: parseUnary() }; // 相鄰即 AND
+      } else break;
+    }
+    return a;
+  }
+  function parseUnary(): Expr {
+    const t = peek();
+    if (t?.k === 'not') {
+      i++;
+      return { t: 'not', a: parseUnary() };
+    }
+    let e = parsePrimary();
+    while (peek()?.k === 'post') {
+      i++;
+      e = { t: 'not', a: e };
+    }
+    return e;
+  }
+  function parsePrimary(): Expr {
+    const t = toks[i++];
+    if (!t) throw new ParseError('式子不完整');
+    if (t.k === 'var') return { t: 'var', name: t.v! };
+    if (t.k === 'const') return { t: 'const', v: t.v === '1' ? 1 : 0 };
+    if (t.k === 'lp') {
+      const e = parseOr();
+      if (toks[i++]?.k !== 'rp') throw new ParseError('括號沒有配對');
+      return e;
+    }
+    throw new ParseError('運算符號位置不正確');
+  }
+
+  const e = parseOr();
+  if (i < toks.length) throw new ParseError(toks[i].k === 'rp' ? '多出一個右括號' : '式子無法完整解析');
+  return e;
+}
+
+export function collectVars(e: Expr, acc = new Set<string>()): string[] {
+  if (e.t === 'var') acc.add(e.name);
+  else if (e.t === 'not') collectVars(e.a, acc);
+  else if (e.t !== 'const') {
+    collectVars(e.a, acc);
+    collectVars(e.b, acc);
+  }
+  return [...acc].sort();
+}
+
+export function evaluate(e: Expr, env: Record<string, 0 | 1>): 0 | 1 {
+  switch (e.t) {
+    case 'const': return e.v;
+    case 'var': return env[e.name];
+    case 'not': return evaluate(e.a, env) ? 0 : 1;
+    case 'and': return evaluate(e.a, env) & evaluate(e.b, env) ? 1 : 0;
+    case 'or': return evaluate(e.a, env) | evaluate(e.b, env) ? 1 : 0;
+    case 'xor': return evaluate(e.a, env) ^ evaluate(e.b, env) ? 1 : 0;
+  }
+}
+
+/** 解析並產生真值表。變數依字母排序，第一個變數為最高位。至少補成 2 個變數。 */
+export function toTruthTable(src: string): { vars: string[]; values: number[] } {
+  const e = parse(src);
+  let vars = collectVars(e);
+  if (vars.length > MAX_VARS) throw new ParseError(`目前最多支援 ${MAX_VARS} 個變數（偵測到 ${vars.length} 個）`);
+  for (let c = 65; vars.length < 2; c++) {
+    const L = String.fromCharCode(c);
+    if (!vars.includes(L)) vars = [...vars, L].sort();
+  }
+  const n = vars.length;
+  const values: number[] = [];
+  for (let m = 0; m < 1 << n; m++) {
+    const env: Record<string, 0 | 1> = {};
+    vars.forEach((v, idx) => (env[v] = ((m >> (n - 1 - idx)) & 1) as 0 | 1));
+    values.push(evaluate(e, env));
+  }
+  return { vars, values };
+}
