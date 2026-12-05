@@ -7,7 +7,7 @@ export type Expr =
 
 export class ParseError extends Error {}
 
-type Tok = { k: 'var' | 'const' | 'not' | 'and' | 'or' | 'xor' | 'lp' | 'rp' | 'post'; v?: string };
+type Tok = { k: 'var' | 'const' | 'not' | 'and' | 'or' | 'xor' | 'lp' | 'rp' | 'post'; v?: string; s: string };
 
 const MAX_VARS = 5;
 
@@ -15,16 +15,16 @@ function tokenize(src: string): Tok[] {
   const out: Tok[] = [];
   for (const ch of src) {
     if (/\s/.test(ch)) continue;
-    if (/[A-Za-z]/.test(ch)) out.push({ k: 'var', v: ch.toUpperCase() });
-    else if (ch === '0' || ch === '1') out.push({ k: 'const', v: ch });
-    else if (ch === '!' || ch === '~' || ch === '¬') out.push({ k: 'not' });
-    else if (ch === "'" || ch === '’' || ch === '′') out.push({ k: 'post' });
-    else if (ch === '*' || ch === '&' || ch === '·' || ch === '∧' || ch === '.') out.push({ k: 'and' });
-    else if (ch === '+' || ch === '|' || ch === '∨') out.push({ k: 'or' });
-    else if (ch === '^' || ch === '⊕') out.push({ k: 'xor' });
-    else if (ch === '(' || ch === '（') out.push({ k: 'lp' });
-    else if (ch === ')' || ch === '）') out.push({ k: 'rp' });
-    else throw new ParseError(`無法辨識的符號「${ch}」`);
+    if (/[A-Za-z]/.test(ch)) out.push({ k: 'var', v: ch.toUpperCase(), s: ch });
+    else if (ch === '0' || ch === '1') out.push({ k: 'const', v: ch, s: ch });
+    else if (ch === '!' || ch === '~' || ch === '¬') out.push({ k: 'not', s: ch });
+    else if (ch === "'" || ch === '’' || ch === '′') out.push({ k: 'post', s: ch });
+    else if (ch === '*' || ch === '&' || ch === '·' || ch === '∧' || ch === '.') out.push({ k: 'and', s: ch });
+    else if (ch === '+' || ch === '|' || ch === '∨') out.push({ k: 'or', s: ch });
+    else if (ch === '^' || ch === '⊕') out.push({ k: 'xor', s: ch });
+    else if (ch === '(' || ch === '（') out.push({ k: 'lp', s: ch });
+    else if (ch === ')' || ch === '）') out.push({ k: 'rp', s: ch });
+    else throw new ParseError(`「${ch}」不是可用的符號，只能用字母、0、1 和 ' ! ~ + * ^ ( )`);
   }
   return out;
 }
@@ -81,19 +81,19 @@ export function parse(src: string): Expr {
   }
   function parsePrimary(): Expr {
     const t = toks[i++];
-    if (!t) throw new ParseError('式子不完整');
+    if (!t) throw new ParseError(`式子沒寫完：「${toks[toks.length - 1].s}」後面還需要一個變數或括號`);
     if (t.k === 'var') return { t: 'var', name: t.v! };
     if (t.k === 'const') return { t: 'const', v: t.v === '1' ? 1 : 0 };
     if (t.k === 'lp') {
       const e = parseOr();
-      if (toks[i++]?.k !== 'rp') throw new ParseError('括號沒有配對');
+      if (toks[i++]?.k !== 'rp') throw new ParseError('有「(」沒有對應的「)」');
       return e;
     }
-    throw new ParseError('運算符號位置不正確');
+    throw new ParseError(`「${t.s}」的位置不對：它前面或後面缺少變數`);
   }
 
   const e = parseOr();
-  if (i < toks.length) throw new ParseError(toks[i].k === 'rp' ? '多出一個右括號' : '式子無法完整解析');
+  if (i < toks.length) throw new ParseError(toks[i].k === 'rp' ? '多出一個「)」，找不到對應的「(」' : `「${toks[i].s}」出現在不對的位置`);
   return e;
 }
 

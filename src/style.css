@@ -268,25 +268,30 @@ body.is-dragging .col { min-height: 120px; }
 .step-main { min-width: 0; flex: 1; }
 .step-main h3 { margin: 2px 0 8px; font-size: 14px; font-weight: 700; }
 .step-main p { margin: 6px 0 0; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.mchip { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 8px; border-radius: 4px; background: var(--card-2); border: 1px solid var(--stroke); font: 13px var(--mono); }
-.mchip b { font-weight: 400; color: var(--text-3); }
-.mchip.dc { border-style: dashed; color: var(--text-2); }
-.pt-wrap { display: flex; flex-direction: column; gap: 12px; overflow-x: auto; scrollbar-width: thin; }
-.pt { border-collapse: collapse; font-size: 13px; width: 100%; }
-.pt caption { text-align: left; color: var(--text-2); font-size: 12px; padding-bottom: 4px; }
-.pt th, .pt td { padding: 3px 10px; text-align: left; border-bottom: 1px solid var(--stroke); white-space: nowrap; }
-.pt thead th { color: var(--text-3); font-weight: 600; font-size: 12px; }
-.pt tr.gap td { border-top: 1px solid var(--stroke-strong); }
-.mono { font-family: var(--mono); }
-.tag { display: inline-block; font-size: 11px; line-height: 1; padding: 3px 6px; border-radius: 4px; background: var(--card-2); color: var(--text-3); border: 1px solid var(--stroke); }
-.tag.prime { color: var(--accent); background: var(--accent-soft); border-color: transparent; font-weight: 600; }
-.tag.ess, .tag.chosen { color: #fff; background: var(--ok); border-color: transparent; font-weight: 600; }
-.tag.chosen { background: var(--accent); }
-.chart td, .chart thead th { text-align: center; }
-.chart .lead { display: flex; align-items: baseline; gap: 8px; font-weight: 400; border-bottom: 0; }
-.chart .lead small { color: var(--text-3); }
-.chart tr.chosen { background: var(--accent-soft); }
-.chart .ess { background: var(--ok-soft); }
-.chart td:not(.ess) { color: var(--accent); }
+.eq { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 5px 10px; margin: 4px 0; background: var(--card-2); border-radius: 4px; font: 15px/1.6 var(--mono); }
+.eq small { font: 12px var(--font); color: var(--text-3); }
+.eq .fx { color: var(--text-3); margin-right: 4px; }
+.eq-sign, .plus-i { color: var(--text-3); white-space: pre; }
+.term-i { padding: 0 2px; }
+.eq-i { font-family: var(--mono); }
+.round + .round { margin-top: 10px; }
+.round-t, .lead-p { color: var(--text-2); font-size: 12px; margin: 8px 0 2px; }
 .result.small { font-size: 18px; padding: 8px 12px; margin-top: 8px; }
+
+/* 邏輯閘圖示說明 */
+.gate-body[hidden] { display: none; }
+.gate-body { margin-bottom: 12px; }
+.gate-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.gate-card { border: 1px solid var(--stroke, rgba(0,0,0,.09)); border-radius: 8px; padding: 8px 10px; display: grid; gap: 4px; justify-items: start; }
+.gate-card.used { background: var(--accent-soft); }
+.gate-sym svg { display: block; stroke: var(--text); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.gate-name { font-size: 13px; }
+.gate-name span { color: var(--text-3); font-size: 12px; margin-left: 2px; }
+.gate-expr { font: 13px var(--mono); }
+.gt { border-collapse: collapse; font: 12px var(--mono); }
+.gt th, .gt td { padding: 1px 8px; text-align: center; }
+.gt th { color: var(--text-2); font-weight: 600; border-bottom: 1px solid rgba(0,0,0,.1); }
+.gt td.f { font-weight: 700; color: var(--accent); }
+.gate-note { margin: 8px 0 0; font-size: 12px; color: var(--text-2); }
+.err { font-size: 12px; min-height: 0; margin: 4px 0 0; }
+.err:empty { display: none; }

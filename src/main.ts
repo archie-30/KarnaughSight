@@ -1,10 +1,11 @@
 import './style.css';
 import { ParseError, toTruthTable } from './logic/parser';
-import { coverToString, literalCount, minimize, termLiterals, type Implicant } from './logic/qm';
+import { coverToString, minimize, termLiterals, type Implicant } from './logic/qm';
 import { renderKmap, GROUP_COLORS } from './ui/kmapView';
 import { renderCircuit } from './ui/circuitView';
+import { renderGateLegend } from './ui/gateLegend';
 import { renderProcess } from './ui/processView';
-import { applyLayout, DUR_SMOOTH, EASE_SMOOTH, flip, initDrag, loadLayout, reduced } from './ui/dragLayout';
+import { applyLayout, DUR_SMOOTH, EASE_SMOOTH, initDrag, loadLayout, reduced } from './ui/dragLayout';
 
 const EXAMPLES = ["A'B+AB'", "AB+A'C+BC", "A(B+C)+A'B'", 'A^B^C', "ABC+ABD+CD'", "A'B+CDE+AE'"];
 
@@ -26,6 +27,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 const ICON_CLEAR = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M3.4 2.3 8 6.9l4.6-4.6 1.1 1.1L9.1 8l4.6 4.6-1.1 1.1L8 9.1l-4.6 4.6-1.1-1.1L6.9 8 2.3 3.4z"/></svg>';
 const ICON_ENTER = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8.1 3.3 12.8 8l-4.7 4.7-.8-.8 3.3-3.4H2.5V7.5h8.1L7.3 4.1z"/></svg>';
+const ICON_INFO = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm0 1a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Zm-.5 4.5h1v4.5h-1V7Zm.5-2.7a.7.7 0 1 1 0 1.4.7.7 0 0 1 0-1.4Z"/></svg>';
 const ICON_CHEV = '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M4.2 5.8 8 9.6l3.8-3.8.9.9L8 11.4 3.3 6.7z"/></svg>';
 
 const H = (t: string) => `<h2><span class="grip" role="button" tabindex="0" title="按住拖動調整位置（或用方向鍵）" aria-label="拖動「${t}」區塊調整位置"></span>${t}</h2>`;
@@ -79,7 +81,6 @@ function shell() {
               <span class="hint">範例</span>
               ${EXAMPLES.map((e) => `<button class="chip btn-chip" data-ex="${esc(e)}">${esc(e)}</button>`).join('')}
             </div>
-            <p class="hint small">寫法：<code>'</code> <code>!</code> <code>~</code> 為反相，<code>+</code> 或，<code>*</code> 或相鄰為且，<code>^</code> 互斥或。變數最多 5 個。</p>
           </section>
           <section class="card panel reveal" id="p-map" style="--d:1">
             <div class="card-head">${H('卡諾圖')}<span class="badge" id="b-map"></span></div>
@@ -92,7 +93,6 @@ function shell() {
             </div>
             <div class="legend" id="legend"></div>
             <div id="kmap-body"></div>
-            <p class="hint small">點格子切換 0 → 1 → X（任意項）。相鄰兩格只差一個變數，上下左右邊緣也相鄰；有色框線 = 一個乘積項。</p>
           </section>
           <section class="card panel reveal" id="p-tt" style="--d:2"></section>
         </div>
@@ -101,7 +101,7 @@ function shell() {
           <section class="card panel reveal" id="p-circ" style="--d:2"></section>
         </div>
       </div>
-      <footer class="foot">KarnaughSight v${__APP_VERSION__} · 化簡、卡諾圖、電路皆由程式計算，不使用 AI · 拖動標題左側色條可調整區塊位置；綠色「以此為準」為目前全局依據</footer>
+      <footer class="foot">KarnaughSight v${__APP_VERSION__}</footer>
     </main>
   </div>`;
 }
@@ -109,14 +109,16 @@ function shell() {
 let lastSig = '';
 let lastN = 0;
 let circTimer = 0;
+let gateOpen = false; // 邏輯閘圖示說明是否展開
 let procOpen = true; // 「化簡過程」是否展開
 const CIRC_DELAY = 500; // 卡諾圖靜止多久後才更新電路圖（毫秒）
 
-/** 同一批 DOM 更新：其他區塊以 FLIP 平滑讓位，被更新區塊的高度也做動畫 */
+/** 同一批 DOM 更新：被更新區塊的高度以彈簧動畫過渡；下方區塊因版面流動自然跟著位移，不另外做 FLIP（否則會重複位移而閃一下） */
 function batch(ids: string[], mutate: () => void) {
   const els = ids.map((id) => $(id));
   const h0 = els.map((e) => e.offsetHeight);
-  flip(mutate);
+  els.forEach((e) => e.getAnimations().forEach((a) => a.cancel()));
+  mutate();
   if (reduced()) return;
   els.forEach((el, i) => {
     const h1 = el.offsetHeight;
@@ -160,9 +162,7 @@ function renderAll(focus?: { sel: string; m: string }) {
   const res = minimize(values, n);
   const text = coverToString(res.cover, vars, values);
   const on = values.flatMap((v, m) => (v === 1 ? [m] : []));
-  const dc = values.flatMap((v, m) => (v === 2 ? [m] : []));
   const isConst: 0 | 1 | null = !on.length ? 0 : res.cover.length === 1 && termLiterals(res.cover[0], n).length === 0 ? 1 : null;
-  const lits = res.cover.reduce((s, p) => s + literalCount(p, n), 0);
   // 從卡諾圖／真值表編輯時，把最簡式回填到布林式欄位
   if (src !== 'expr') {
     state.expr = text;
@@ -186,7 +186,7 @@ function renderAll(focus?: { sel: string; m: string }) {
   const apply = () => {
     // 卡諾圖
     setBadge($('#b-map'), src === 'map', '同步', changedSrc);
-    $('#legend').innerHTML = res.cover.map((p, i) => `<span class="lg g${i % GROUP_COLORS}t"><i></i>${termHtml(p, vars)}${res.essential.includes(p) ? '<small>必要</small>' : ''}</span>`).join('');
+    $('#legend').innerHTML = res.cover.map((p, i) => `<span class="lg g${i % GROUP_COLORS}t"><i></i>${termHtml(p, vars)}</span>`).join('');
     const body = $('#kmap-body');
     body.innerHTML = renderKmap(vars, values, isConst === null ? res.cover : []);
     if (nChanged && lastN) body.firstElementChild?.classList.add('swap');
@@ -198,8 +198,7 @@ function renderAll(focus?: { sel: string; m: string }) {
       <div class="card-head">${H('真值表')}${badgeHtml('table', '同步')}</div>
       <div class="tt-wrap"><table class="tt"><thead><tr>${vars.map((v) => `<th>${v}</th>`).join('')}<th>F</th></tr></thead><tbody>
       ${values.map((v, m) => `<tr class="${v === 1 ? 'one' : ''}">${vars.map((_, i) => `<td>${(m >> (n - 1 - i)) & 1}</td>`).join('')}<td class="f" data-m="${m}" tabindex="0" role="button" aria-label="m${m} 輸出 ${v === 2 ? 'X' : v}，按下切換">${v === 2 ? 'X' : v}</td></tr>`).join('')}
-      </tbody></table></div>
-      <p class="hint small">點「F」欄切換 0 → 1 → X。</p>`;
+      </tbody></table></div>`;
     const tw = $('#p-tt').querySelector<HTMLElement>('.tt-wrap');
     if (tw) tw.scrollTop = ttScroll;
 
@@ -209,21 +208,14 @@ function renderAll(focus?: { sel: string; m: string }) {
     $('#p-res').innerHTML = `
       <div class="card-head">${H('化簡結果')}
         <div class="actions">${basis}
-          <button id="copy" class="btn">複製</button>
           <button class="btn" disabled title="之後會接本地 AI（Ollama）">AI 解說</button>
         </div>
       </div>
       <div class="result" aria-live="polite"><span class="fx">F =</span> <span class="expr${resChanged ? ' flash' : ''}">${simplifiedHtml}</span></div>
-      <p class="meta">${n} 變數 · 最小項 Σm(${on.join(', ') || '—'})${dc.length ? ` · 任意項 d(${dc.join(', ')})` : ''}${isConst === null ? ` · ${res.cover.length} 個乘積項、${lits} 個字面量` : ''}</p>
       <div class="proc">
-        <button class="proc-toggle" aria-expanded="${procOpen}" aria-controls="proc-body">${ICON_CHEV}<span>化簡過程</span><small>Quine–McCluskey，由程式逐步計算</small></button>
+        <button class="proc-toggle" aria-expanded="${procOpen}" aria-controls="proc-body">${ICON_CHEV}<span>化簡過程</span></button>
         <div class="proc-body" id="proc-body" ${procOpen ? '' : 'hidden'}>${renderProcess(vars, values, `<span class="expr">${simplifiedHtml}</span>`)}</div>
       </div>`;
-    $('#copy')?.addEventListener('click', async (e) => {
-      const b = e.currentTarget as HTMLButtonElement;
-      try { await navigator.clipboard.writeText(`F = ${text}`); b.textContent = '已複製'; } catch { b.textContent = '複製失敗'; }
-      setTimeout(() => (b.textContent = '複製'), 1200);
-    });
   };
   if (lastN) batch([mapId, '#p-tt', '#p-res'], apply); else apply();
 
@@ -234,7 +226,8 @@ function renderAll(focus?: { sel: string; m: string }) {
     lastSig = sig;
     const draw = () => {
       $('#p-circ').innerHTML = `
-        <div class="card-head">${H('邏輯閘電路')}${basis}</div>
+        <div class="card-head">${H('邏輯閘電路')}<div class="actions">${basis}<button class="icon-btn" id="gate-help" aria-expanded="${gateOpen}" aria-controls="gate-body" title="邏輯閘圖示說明" aria-label="邏輯閘圖示說明">${ICON_INFO}</button></div></div>
+        <div class="gate-body" id="gate-body" ${gateOpen ? '' : 'hidden'}>${renderGateLegend()}</div>
         <div class="circuit-wrap ${play ? 'play' : ''}">${renderCircuit(res.cover, vars, isConst)}</div>`;
     };
     if (lastN) batch(['#p-circ'], draw); else draw();
@@ -297,6 +290,15 @@ function bind() {
       procOpen = !procOpen;
       t.setAttribute('aria-expanded', String(procOpen));
       $('#proc-body').hidden = !procOpen;
+    });
+  });
+  $('#p-circ').addEventListener('click', (e) => {
+    const t = (e.target as Element).closest<HTMLElement>('#gate-help');
+    if (!t) return;
+    batch(['#p-circ'], () => {
+      gateOpen = !gateOpen;
+      t.setAttribute('aria-expanded', String(gateOpen));
+      $('#gate-body').hidden = !gateOpen;
     });
   });
   $('#clear').addEventListener('click', () => {
