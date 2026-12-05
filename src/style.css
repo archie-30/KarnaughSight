@@ -24,8 +24,10 @@
   --g0: #0f6cbd; --g1: #b4009e; --g2: #107c10; --g3: #c64a00; --g4: #6b4fbb; --g5: #00828a;
   --ease-decel: cubic-bezier(0, 0, 0, 1);
   --ease-std: cubic-bezier(0.8, 0, 0.2, 1);
-  --spring: cubic-bezier(0.34, 1.56, 0.64, 1); /* 不支援 linear() 時的備案：單次過衝 */
-  --spring: linear(0.000, 0.218 3.8%, 0.459 7.7%, 0.687 11.5%, 0.878 15.4%, 1.023 19.2%, 1.119 23.1%, 1.170 26.9%, 1.185 30.8%, 1.173 34.6%, 1.145 38.5%, 1.109 42.3%, 1.071 46.2%, 1.037 50.0%, 1.010 53.8%, 0.990 57.7%, 0.978 61.5%, 0.972 65.4%, 0.971 69.2%, 0.974 73.1%, 0.979 76.9%, 0.985 80.8%, 0.991 84.6%, 0.996 88.5%, 1.000 92.3%, 1.002 96.2%, 1); /* 阻尼彈簧，約 16% 過衝 */
+  /* iOS 風格彈簧（阻尼比）：smooth = 1.0 無過衝；snap = 0.8 約 1.5% 過衝；bounce = 0.62 約 8% 過衝，只回彈一次 */
+  --spring-smooth: linear(0, 0.0183 2.5%, 0.0643 5.0%, 0.1269 7.5%, 0.1984 10.0%, 0.2734 12.5%, 0.3482 15.0%, 0.4202 17.5%, 0.4879 20.0%, 0.5504 22.5%, 0.6074 25.0%, 0.6586 27.5%, 0.7044 30.0%, 0.7449 32.5%, 0.7806 35.0%, 0.8118 37.5%, 0.839 40.0%, 0.8625 42.5%, 0.8829 45.0%, 0.9004 47.5%, 0.9155 50.0%, 0.9284 52.5%, 0.9394 55.0%, 0.9488 57.5%, 0.9568 60.0%, 0.9636 62.5%, 0.9693 65.0%, 0.9742 67.5%, 0.9783 70.0%, 0.9818 72.5%, 0.9847 75.0%, 0.9872 77.5%, 0.9893 80.0%, 0.991 82.5%, 0.9925 85.0%, 0.9937 87.5%, 0.9948 90.0%, 0.9956 92.5%, 0.9964 95.0%, 0.997 97.5%, 1);
+  --spring-snap: linear(0, 0.017 2.5%, 0.0612 5.0%, 0.124 7.5%, 0.1983 10.0%, 0.2786 12.5%, 0.3609 15.0%, 0.4418 17.5%, 0.5191 20.0%, 0.5913 22.5%, 0.6575 25.0%, 0.717 27.5%, 0.7698 30.0%, 0.8159 32.5%, 0.8557 35.0%, 0.8895 37.5%, 0.9178 40.0%, 0.9413 42.5%, 0.9603 45.0%, 0.9756 47.5%, 0.9876 50.0%, 0.9967 52.5%, 1.0036 55.0%, 1.0085 57.5%, 1.0118 60.0%, 1.0138 62.5%, 1.0149 65.0%, 1.0152 67.5%, 1.0149 70.0%, 1.0142 72.5%, 1.0132 75.0%, 1.0121 77.5%, 1.0109 80.0%, 1.0096 82.5%, 1.0084 85.0%, 1.0072 87.5%, 1.0062 90.0%, 1.0052 92.5%, 1.0043 95.0%, 1.0035 97.5%, 1);
+  --spring-bounce: linear(0, 0.0282 2.5%, 0.1011 5.0%, 0.2028 7.5%, 0.3201 10.0%, 0.4426 12.5%, 0.5623 15.0%, 0.6735 17.5%, 0.7726 20.0%, 0.8574 22.5%, 0.9272 25.0%, 0.9823 27.5%, 1.0236 30.0%, 1.0526 32.5%, 1.0711 35.0%, 1.0808 37.5%, 1.0835 40.0%, 1.0811 42.5%, 1.0749 45.0%, 1.0664 47.5%, 1.0566 50.0%, 1.0463 52.5%, 1.0364 55.0%, 1.0271 57.5%, 1.0188 60.0%, 1.0118 62.5%, 1.006 65.0%, 1.0014 67.5%, 0.998 70.0%, 0.9956 72.5%, 0.994 75.0%, 0.9932 77.5%, 0.993 80.0%, 0.9932 82.5%, 0.9938 85.0%, 0.9945 87.5%, 0.9953 90.0%, 0.9961 92.5%, 0.997 95.0%, 0.9978 97.5%, 1);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -69,7 +71,7 @@ h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: 0.01em; displ
 .badge::before { content: ''; width: 12px; height: 12px; background: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; display: var(--ic-d, none); }
 .badge.sync { --ic-d: block; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2.5a5.5 5.5 0 0 0-5.4 4.5h1.1A4.4 4.4 0 0 1 11.6 5L9.8 6.8H14V2.6l-1.6 1.6A5.5 5.5 0 0 0 8 2.5zM2 9.2v4.2l1.6-1.6A5.5 5.5 0 0 0 13.4 9h-1.1A4.4 4.4 0 0 1 4.4 11L6.2 9.2z'/%3E%3C/svg%3E"); }
 .badge.src { --ic-d: block; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6.4 11.6 3.2 8.4l-1 1 4.2 4.2 7.6-7.6-1-1z'/%3E%3C/svg%3E"); background: var(--ok); color: #fff; border-color: transparent; }
-.badge.fresh { animation: badge-in 460ms var(--spring); }
+.badge.fresh { animation: badge-in 420ms var(--spring-bounce); }
 .label { font-size: 15px; }
 
 .hint { color: var(--text-2); font-size: 13px; }
@@ -88,17 +90,17 @@ input[type='text']:focus { outline: none; border-bottom: 2px solid var(--accent)
 input[aria-invalid] { border-bottom-color: var(--err); }
 
 /* 按鈕 */
-.btn { font: inherit; color: var(--text); background: var(--card-2); border: 1px solid var(--stroke); border-bottom-color: var(--stroke-strong); border-radius: 4px; padding: 6px 14px; cursor: pointer; transition: background 100ms var(--ease-decel), transform 380ms var(--spring); }
+.btn { font: inherit; color: var(--text); background: var(--card-2); border: 1px solid var(--stroke); border-bottom-color: var(--stroke-strong); border-radius: 4px; padding: 6px 14px; cursor: pointer; transition: background 100ms var(--ease-decel), transform 420ms var(--spring-snap); }
 .btn:hover:not(:disabled) { background: var(--accent-soft); }
-.btn:active:not(:disabled) { transform: scale(0.93); }
+.btn:active:not(:disabled) { transform: scale(0.96); }
 .btn:disabled { color: var(--text-3); cursor: not-allowed; opacity: 0.75; }
 .btn.subtle { background: transparent; border-color: transparent; }
 .chip { display: inline-block; font: 12px/1 var(--font); padding: 5px 10px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--stroke); color: var(--text-2); }
-.btn-chip { cursor: pointer; font-family: var(--mono); color: var(--text); transition: background 120ms var(--ease-decel), transform 380ms var(--spring); }
+.btn-chip { cursor: pointer; font-family: var(--mono); color: var(--text); transition: background 120ms var(--ease-decel), transform 420ms var(--spring-snap); }
 .btn-chip:hover { background: var(--accent-soft); }
-.btn-chip:active { transform: scale(0.92); }
+.btn-chip:active { transform: scale(0.95); }
 .seg { position: relative; display: inline-flex; background: var(--card-2); border: 1px solid var(--stroke); border-radius: 6px; padding: 2px; gap: 2px; }
-.seg-thumb { position: absolute; top: 2px; bottom: 2px; left: 0; width: var(--w, 0); transform: translateX(var(--x, 0)); background: var(--card); border-radius: 4px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); transition: transform 520ms var(--spring), width 520ms var(--spring); }
+.seg-thumb { position: absolute; top: 2px; bottom: 2px; left: 0; width: var(--w, 0); transform: translateX(var(--x, 0)); background: var(--card); border-radius: 4px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); transition: transform 450ms var(--spring-snap), width 450ms var(--spring-snap); }
 .seg.no-anim .seg-thumb { transition: none; }
 .seg button { position: relative; z-index: 1; font: inherit; font-size: 13px; min-width: 36px; color: var(--text-2); background: transparent; border: 0; border-radius: 4px; padding: 4px 12px; cursor: pointer; transition: color 120ms var(--ease-decel); }
 .seg button:hover { color: var(--text); }
@@ -106,9 +108,9 @@ input[aria-invalid] { border-bottom-color: var(--err); }
 .map-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .map-tools .btn { margin-left: auto; }
 .legend { min-height: 0; margin-bottom: 8px; }
-.kmap-wrap.swap .cell { animation: cell-in 560ms var(--spring) both; animation-delay: calc(var(--k) * 16ms); transform-box: fill-box; transform-origin: center; }
+.kmap-wrap.swap .cell { animation: cell-in 480ms var(--spring-bounce) both; animation-delay: calc(var(--k) * 10ms); transform-box: fill-box; transform-origin: center; }
 .kmap-wrap.swap .g { animation: fade 280ms var(--ease-decel) 260ms both; }
-@keyframes cell-in { from { transform: scale(0.3); opacity: 0; } 25% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes cell-in { from { transform: scale(0.55); opacity: 0; } 20% { opacity: 1; } to { transform: none; opacity: 1; } }
 
 /* 結果 */
 .result { font: 22px/1.5 var(--mono); padding: 12px 14px; background: var(--card-2); border-radius: 6px; overflow-x: auto; }
@@ -167,9 +169,9 @@ summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
 .foot { color: var(--text-3); font-size: 12px; margin-top: 8px; }
 
 /* 進場動畫：只在首次載入播放；只動 opacity / transform */
-.intro .reveal { animation: rise 560ms var(--spring) calc(var(--d) * 50ms) both; }
+.intro .reveal { animation: rise 600ms var(--spring-smooth) calc(var(--d) * 60ms) both; }
 .intro .input-card { animation-name: rise; }
-@keyframes rise { from { opacity: 0; transform: translateY(22px) scale(0.98); } 25% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } 30% { opacity: 1; } to { opacity: 1; transform: none; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 
@@ -193,15 +195,15 @@ summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
 .tt-wrap { max-height: 380px; }
 
 /* 快速俐落的互動動畫（皆 ≤160ms，只動 transform / opacity） */
-.pop { animation: pop 420ms var(--spring); transform-box: fill-box; transform-origin: center; }
-.tt td.pop { animation: pop-td 420ms var(--spring); }
-.flash { animation: pop-flash 420ms var(--spring); }
+.pop { animation: pop 420ms var(--spring-bounce); transform-box: fill-box; transform-origin: center; }
+.tt td.pop { animation: pop-td 420ms var(--spring-bounce); }
+.flash { animation: pop-flash 380ms var(--spring-snap); }
 .expr { display: inline-block; }
-@keyframes pop-flash { from { transform: scale(0.93); opacity: 0.4; } to { transform: none; opacity: 1; } }
-@keyframes pop { from { transform: scale(0.72); } to { transform: none; } }
-@keyframes pop-td { from { transform: scale(0.6); opacity: 0.3; } to { transform: none; opacity: 1; } }
+@keyframes pop-flash { from { transform: scale(0.96); opacity: 0.45; } to { transform: none; opacity: 1; } }
+@keyframes pop { from { transform: scale(0.86); } to { transform: none; } }
+@keyframes pop-td { from { transform: scale(0.8); opacity: 0.4; } to { transform: none; opacity: 1; } }
 @keyframes flash { from { opacity: 0.35; } to { opacity: 1; } }
-@keyframes badge-in { from { opacity: 0; transform: scale(0.5); } 20% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes badge-in { from { opacity: 0; transform: scale(0.8); } 25% { opacity: 1; } to { opacity: 1; transform: none; } }
 .kmap .cell rect { transition: fill 100ms var(--ease-decel), stroke 100ms var(--ease-decel); }
 .kmap .val { transition: fill 100ms var(--ease-decel); }
 
@@ -209,12 +211,12 @@ summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
 
 /* 拖曳把手：標題左側的色條 */
 .grip { position: relative; flex: none; width: 7px; height: 20px; cursor: grab; touch-action: none; }
-.grip::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 3px; background: var(--accent); transition: width 320ms var(--spring), background 150ms var(--ease-decel); }
+.grip::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 3px; background: var(--accent); transition: width 300ms var(--spring-snap), background 150ms var(--ease-decel); }
 .grip::after { content: ''; position: absolute; inset: -6px -9px; }
 .grip:hover::before, .grip:focus-visible::before, .panel.dragging .grip::before { width: 7px; }
 .grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
-.panel { transition: border-color 150ms var(--ease-decel), box-shadow 200ms var(--ease-decel), scale 420ms var(--spring); }
-.panel.dragging { box-shadow: 0 16px 36px rgba(0, 0, 0, 0.2), 0 2px 6px rgba(0, 0, 0, 0.08); pointer-events: none; scale: 1.035; will-change: transform; z-index: 50; }
+.panel { transition: border-color 150ms var(--ease-decel), box-shadow 200ms var(--ease-decel), scale 450ms var(--spring-smooth); }
+.panel.dragging { box-shadow: 0 16px 36px rgba(0, 0, 0, 0.2), 0 2px 6px rgba(0, 0, 0, 0.08); pointer-events: none; scale: 1.03; will-change: transform; z-index: 50; }
 .panel.dragging .grip { cursor: grabbing; }
 .ph { border: 2px dashed var(--accent); border-radius: 8px; background: var(--accent-soft); animation: ph-in 200ms var(--ease-decel); }
 @keyframes ph-in { from { opacity: 0; } to { opacity: 1; } }
@@ -233,5 +235,11 @@ body.is-dragging .col { min-height: 120px; }
 .tt-wrap { border: 1px solid var(--stroke); border-radius: 6px; margin-top: 4px; }
 .tt th { box-shadow: 0 1px 0 var(--stroke); }
 
-.chip.ver { transition: transform 380ms var(--spring); }
+.chip.ver { transition: transform 420ms var(--spring-snap); }
 .chip.ver:hover { transform: scale(1.08); }
+
+@supports not (animation-timing-function: linear(0, 1)) {
+  :root { --spring-smooth: cubic-bezier(0.22, 1, 0.36, 1); --spring-snap: cubic-bezier(0.34, 1.15, 0.64, 1); --spring-bounce: cubic-bezier(0.34, 1.4, 0.64, 1); }
+}
+/* 按下：立刻縮（像 iOS 的 touch down），放開：柔順回彈 */
+.btn:active:not(:disabled), .btn-chip:active { transition: transform 90ms var(--ease-decel), background 100ms var(--ease-decel); }
