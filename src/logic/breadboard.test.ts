@@ -47,6 +47,14 @@ describe('breadboard', () => {
     b.wires = b.wires.filter((w) => !('h' in w.a && w.a.h === railHole(3, 27)));
     expect(derive(b).ok).toBe(false);
   });
+  it('rotating 30 degrees lifts pins out; 12 turns come back', () => {
+    const b = andBoard();
+    const ic = b.parts[1];
+    ic.rot = 30;
+    expect(insertedHoles(b).get(ic.id)).toBeUndefined();
+    ic.rot = 360;
+    expect(insertedHoles(b).get(ic.id)?.length).toBe(14);
+  });
   it('missing power wire gives an error', () => {
     const b = andBoard();
     b.wires = b.wires.slice(1);

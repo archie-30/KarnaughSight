@@ -53,7 +53,7 @@ export const IC_INFO: Record<ICType, { desc: string }> = {
 export const isIC = (t: PartType): t is ICType => t in IC_INFO;
 
 export interface Part {
-  id: number; type: PartType; x: number; y: number; rot: 0 | 90 | 180 | 270;
+  id: number; type: PartType; x: number; y: number; rot: number; // 順時針角度，每次 30 度
   label?: string; v?: 0 | 1; color?: string; ohms?: number; bits?: number;
 }
 export type End = { h: Hole } | { p: number; n: number };
@@ -86,8 +86,9 @@ export function pinDefs(t: PartType): PinDef[] {
 }
 export function pinPos(p: Part, n: number): { x: number; y: number } {
   const d = pinDefs(p.type)[n];
-  const a = (p.rot * Math.PI) / 180, c = Math.round(Math.cos(a)), s = Math.round(Math.sin(a));
-  return { x: p.x + d.dx * c - d.dy * s, y: p.y + d.dx * s + d.dy * c };
+  const a = (p.rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const r = (v: number) => Math.round(v * 1e6) / 1e6;
+  return { x: r(p.x + d.dx * c - d.dy * s), y: r(p.y + d.dx * s + d.dy * c) };
 }
 export function nearestHole(x: number, y: number, max: number, skip?: Set<Hole>): Hole | null {
   let best: Hole | null = null, bd = max * max;
@@ -102,6 +103,7 @@ export function nearestHole(x: number, y: number, max: number, skip?: Set<Hole>)
 const LOOSE = new Set<PartType>(['LED', 'RES', 'BAT']);
 /** 零件各腳插在哪個孔；IC 與開關要全部對準才算插上，LED／電阻可只插一隻腳 */
 export function insertion(p: Part, taken?: Set<Hole>): (Hole | null)[] | null {
+  if (((p.rot % 90) + 90) % 90 !== 0) return null; // 斜放時腳離開孔，不算插上
   const hs: (Hole | null)[] = [];
   for (let n = 0; n < pinDefs(p.type).length; n++) {
     const q = pinPos(p, n);
