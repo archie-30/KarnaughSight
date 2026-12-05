@@ -589,10 +589,15 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   const pickHit = (hit: Hit | null, t: Element): Hit | null => (hit && !('p' in hit.end) && t.closest('[data-part]') ? null : hit);
   /** 調整線時標出是否水平／垂直：對齊的方向畫一條藍色貫穿線，並在旁邊寫「水平」「垂直」 */
   function showAlign(q: Pt, nbrs: Pt[]) {
-    let h = false, v = false;
-    for (const n of nbrs) { if (Math.abs(n.y - q.y) < 0.01 && Math.abs(n.x - q.x) > 0.01) h = true; if (Math.abs(n.x - q.x) < 0.01 && Math.abs(n.y - q.y) > 0.01) v = true; }
-    const x0 = BX - 40, x1 = BX + (COLS - 1) * P + 40;
-    gGuide.insertAdjacentHTML('beforeend', `${h ? `<path class="bb-align" d="M${x0} ${q.y}H${x1}"/>` : ''}${v ? `<path class="bb-align" d="M${q.x} -2V${WORLD_H + 6}"/>` : ''}`);
+    let h = false, v = false, seg = '';
+    for (const n of nbrs) {
+      const hh = Math.abs(n.y - q.y) < 0.01 && Math.abs(n.x - q.x) > 0.01, vv = Math.abs(n.x - q.x) < 0.01 && Math.abs(n.y - q.y) > 0.01;
+      if (hh || vv) seg += `<path class="bb-alignseg" d="M${q.x} ${q.y}L${n.x} ${n.y}"/>`;
+      h ||= hh; v ||= vv;
+    }
+    // 參考線延伸到整個畫面（線不在板上時也看得到）
+    const x0 = -3000, x1 = 3000, y0 = -3000, y1 = 3000;
+    gGuide.insertAdjacentHTML('beforeend', `${h ? `<path class="bb-align" d="M${x0} ${q.y}H${x1}"/>` : ''}${v ? `<path class="bb-align" d="M${q.x} ${y0}V${y1}"/>` : ''}${seg}`);
     const t = h && v ? '水平・垂直' : h ? '水平' : v ? '垂直' : '';
     if (t) { tipShow(t, q); tip.classList.add('ok'); } else tip.classList.remove('ok');
     return !!t;
@@ -656,13 +661,20 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   /** 板上的折點吸附到最近的孔位格線；按住 Shift 鎖定水平或垂直 */
   const ROW_YS = [21, 35, 63, 77, 91, 105, 119, 161, 175, 189, 203, 217, 245, 259];
   const onBoard = (q: Pt) => q.x > BX - 24 && q.x < BX + (COLS - 1) * P + 24 && q.y > 4 && q.y < WORLD_H + 2;
-  function snapBend(w: Pt, prev: Pt | null, shift: boolean): Pt {
+  function snapBend(w: Pt, prev: Pt | null, shift: boolean, next?: Pt): Pt {
     const q = { ...w };
     let lock: 'h' | 'v' | null = null;
     if (shift && prev) { lock = Math.abs(w.x - prev.x) >= Math.abs(w.y - prev.y) ? 'h' : 'v'; if (lock === 'h') q.y = prev.y; else q.x = prev.x; }
     if (onBoard(q)) {
       if (lock !== 'v') q.x = BX + Math.round((q.x - BX) / P) * P;
       if (lock !== 'h') q.y = ROW_YS.reduce((m, y) => (Math.abs(y - q.y) < Math.abs(m - q.y) ? y : m), ROW_YS[0]);
+    }
+    // 磁吸：和前後點差不多水平／垂直（螢幕上 8px 內）就直接拉正
+    const tol = 8 / view.k;
+    for (const n of [prev, next]) {
+      if (!n) continue;
+      if (lock !== 'v' && Math.abs(q.y - n.y) < tol) q.y = n.y;
+      if (lock !== 'h' && Math.abs(q.x - n.x) < tol) q.x = n.x;
     }
     return q;
   }
@@ -794,9 +806,9 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       const wr = b.wires.find((q) => q.id === d.id)!;
       if (typeof d.which === 'number') {
         const prev = d.which > 0 ? wr.pts![d.which - 1] : endPos(wr.a);
-        const q = snapBend(w, prev, e.shiftKey);
-        wr.pts![d.which] = q; d.x = q.x; d.y = q.y; clearOver();
         const next = d.which < wr.pts!.length - 1 ? wr.pts![d.which + 1] : endPos(wr.b);
+        const q = snapBend(w, prev, e.shiftKey, next);
+        wr.pts![d.which] = q; d.x = q.x; d.y = q.y; clearOver();
         showAlign(q, [prev, next]);
       } else {
         const other = d.which === 'a' ? wr.b : wr.a;
@@ -804,8 +816,13 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
         const hit = hitAt(lockOnly(w, nb, e.shiftKey), other);
         const q = hit ? hit.q : w;
         d.x = q.x; d.y = q.y;
+        // 端點落定後，相鄰折點若差一點就水平／垂直，順手把折點拉正
+        if (wr.pts?.length) {
+          const tol = 8 / view.k, bp = nb;
+          if (Math.abs(bp.y - q.y) < tol) bp.y = q.y; else if (Math.abs(bp.x - q.x) < tol) bp.x = q.x;
+        }
         showHit(hit); showGuide(hit ? hit.q : null);
-        if (!hit?.label) showAlign(q, [nb]);
+        showAlign(q, [nb]);
       }
       renderWiresLive(wr, d);
     }
