@@ -5,6 +5,7 @@ import { renderKmap, GROUP_COLORS } from './ui/kmapView';
 import { renderCircuit } from './ui/circuitView';
 import { renderGateLegend } from './ui/gateLegend';
 import { renderProcess } from './ui/processView';
+import { initWorkspace } from './ui/workspace';
 import { rollText } from './ui/rollText';
 import { layoutFor } from './logic/kmap';
 import { applyLayout, DUR_SMOOTH, EASE_SMOOTH, initDrag, loadLayout, reduced } from './ui/dragLayout';
@@ -68,8 +69,8 @@ function shell() {
   </div>
   <div class="body">
     <nav class="nav" aria-label="功能">
-      <button class="nav-item active" aria-current="page"><span class="nav-ic">▦</span>化簡與電路</button>
-      <button class="nav-item" disabled title="階段 2：手動接線工作區"><span class="nav-ic">⌁</span>接線工作區<small>即將推出</small></button>
+      <button class="nav-item active" id="nav-main" aria-current="page"><span class="nav-ic">▦</span>化簡與電路</button>
+      <button class="nav-item" id="nav-wire" title="手動接線：自己放閘、拉線，反推真值表"><span class="nav-ic">⌁</span>接線工作區</button>
       <button class="nav-item" disabled title="階段 5：本地 AI 讀圖"><span class="nav-ic">◎</span>電路圖辨識<small>即將推出</small></button>
     </nav>
     <main class="main">
@@ -111,6 +112,7 @@ function shell() {
       </div>
       <footer class="foot">KarnaughSight v${__APP_VERSION__}</footer>
     </main>
+    <main class="main" id="view-wire" hidden></main>
   </div>`;
 }
 
@@ -489,6 +491,32 @@ function bind() {
 }
 
 shell();
+{
+  // 兩個頁面切換：化簡與電路／接線工作區
+  const views = [['#nav-main', '.main:not(#view-wire)'], ['#nav-wire', '#view-wire']] as const;
+  const show = (i: 0 | 1) => {
+    views.forEach(([nav, v], j) => {
+      const el = $(v);
+      document.querySelector(nav)!.classList.toggle('active', j === i);
+      if (j === i) { el.hidden = false; el.classList.remove('view-in'); void el.offsetWidth; if (!reduced()) el.classList.add('view-in'); }
+      else el.hidden = true;
+    });
+    $('#reset-layout').hidden = i === 1;
+    if (i === 0) syncSeg(state.vars.length, true);
+  };
+  const ws = initWorkspace($('#view-wire'), {
+    getMain: () => ({ vars: state.vars, values: state.values }),
+    sendExpr: (expr) => {
+      state.expr = expr;
+      $<HTMLInputElement>('#expr').value = expr;
+      applyExpr();
+      show(0);
+      renderAll();
+    },
+  });
+  $('#nav-main').addEventListener('click', () => show(0));
+  $('#nav-wire').addEventListener('click', () => { show(1); ws.refresh(); });
+}
 applyLayout(loadLayout());
 initDrag();
 applyExpr();
