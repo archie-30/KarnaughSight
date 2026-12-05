@@ -274,7 +274,7 @@ function renderAll(focus?: { sel: string; m: string }) {
       });
       if (any && !reduced()) {
         body.appendChild(oldWrap);
-        window.setTimeout(() => oldWrap.remove(), 420);
+        window.setTimeout(() => oldWrap.remove(), 340);
       }
     }
     const wrap = body.firstElementChild as HTMLElement | null;
@@ -524,4 +524,4 @@ applyExpr();
 bind();
 renderAll();
 document.body.classList.add('intro');
-setTimeout(() => document.body.classList.remove('intro'), 1100);
+setTimeout(() => document.body.classList.remove('intro'), 500);
