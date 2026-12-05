@@ -14,5 +14,5 @@
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
   },
-  "displayVersion": "0.8.0"
+  "displayVersion": "0.9.0"
 }

@@ -1,5 +1,5 @@
 import {
-  ALL_HOLES, BX, COLS, GAP, P, WORLD_H, derive, holeName, holePos, insertedHoles, insertion, isIC, pinDefs, pinPos, railHole, simulate, stripHole,
+  ALL_HOLES, BX, COLS, GAP, P, WORLD_H, isRailCol, derive, holeName, holePos, insertedHoles, insertion, isIC, pinDefs, pinPos, railHole, simulate, stripHole,
   type BWire, type Board, type End, type Hole, type LedState, type Part, type PartType,
 } from '../logic/breadboard';
 import { coverToString, minimize } from '../logic/qm';
@@ -11,7 +11,8 @@ export interface BbHooks {
 }
 
 const NS = 'http://www.w3.org/2000/svg';
-const WIRE_COLORS = ['#e53935', '#3a3a3a', '#29a3d9', '#43a047', '#fdd835', '#fb8c00', '#7e3ba8', '#d81b8c'];
+// Tinkercad 跳線色票（黑、紅、橘、黃、綠、青、藍、紫、粉、棕、灰、白）
+const WIRE_COLORS = ['#3C4043', '#E72324', '#FD8002', '#FAE005', '#45B44D', '#75CDDB', '#009CE5', '#7E3C96', '#D72A86', '#A77C51', '#979FA2', '#FFFFFF'];
 const LED_COLORS = ['#e5484d', '#2e9e5b', '#e0a100', '#2f81d8'];
 const fmtOhm = (o: number, short = false) => (o >= 1000 ? `${o / 1000}k` : `${o}`) + (short ? '' : ' Ω');
 const OHMS = [100, 220, 330, 1000, 4700, 10000];
@@ -142,18 +143,20 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
 
   // ---- 靜態：麵包板 ----
   (() => {
-    const L = BX - 22, Rr = BX + (COLS - 1) * P + 22, xr = BX + (COLS - 1) * P;
-    let s = `<rect class="bb-board" x="${L - 6}" y="-6" width="${Rr - L + 12}" height="${WORLD_H + 4}" rx="2"/>`;
-    s += `<rect class="bb-groove" x="${L - 6}" y="132" width="${Rr - L + 12}" height="18"/>`;
-    // 電源軌：上方 − 黑線、＋ 紅線；下方相同
-    for (const [y, c] of [[4, 'k'], [38, 'r'], [248, 'k'], [283, 'r']] as const) s += `<rect class="bb-line ${c}" x="${BX - 6}" y="${y - 0.6}" width="${(COLS - 1) * P + 12}" height="1.2"/>`;
-    for (const [t, y, c] of [['−', 4, 'k'], ['+', 38, 'r'], ['−', 248, 'k'], ['+', 283, 'r']] as const)
-      for (const x of [L + 2, Rr - 2]) s += `<text class="bb-sign ${c}" x="${x}" y="${y + 2.6}" text-anchor="middle">${t}</text>`;
-    for (let c = 0; c < COLS; c++) for (const y of [47, 238]) s += `<text class="bb-lab" transform="translate(${BX + c * P} ${y}) rotate(-90)" text-anchor="middle" dy="2">${c + 1}</text>`;
-    'jihgf'.split('').forEach((l, i) => { const y = holePos(stripHole(0, 0, i)).y; s += `<text class="bb-lab" transform="translate(${L + 2} ${y}) rotate(-90)" text-anchor="middle" dy="2">${l}</text><text class="bb-lab" transform="translate(${Rr - 2} ${y}) rotate(-90)" text-anchor="middle" dy="2">${l}</text>`; });
-    'edcba'.split('').forEach((l, i) => { const y = holePos(stripHole(1, 0, i)).y; s += `<text class="bb-lab" transform="translate(${L + 2} ${y}) rotate(-90)" text-anchor="middle" dy="2">${l}</text><text class="bb-lab" transform="translate(${Rr - 2} ${y}) rotate(-90)" text-anchor="middle" dy="2">${l}</text>`; });
-    void xr;
-    for (const h of ALL_HOLES) { const q = holePos(h); s += `<rect class="bb-hole" x="${q.x - 1.7}" y="${q.y - 1.7}" width="3.4" height="3.4" rx=".6"/>`; }
+    const L = BX - 22, Rr = BX + (COLS - 1) * P + 22;
+    let s = `<rect class="bb-board" x="${L - 6}" y="5" width="${Rr - L + 12}" height="${WORLD_H - 3}"/>`;
+    s += `<rect class="bb-groove" x="${L - 6}" y="131" width="${Rr - L + 12}" height="18"/>`;
+    // 電源軌：每排 25 孔（5 孔一組），外側是 −（黑線）、內側是 ＋（紅線）；上下兩組各自獨立
+    const rx0 = BX - 8, rx1 = BX + 28 * P + 8;
+    for (const [y, c] of [[14, 'k'], [42, 'r'], [238, 'k'], [266, 'r']] as const) s += `<rect class="bb-line ${c}" x="${rx0}" y="${y - 0.6}" width="${rx1 - rx0}" height="1.2"/>`;
+    for (const [t, y, c] of [['−', 21, 'k'], ['+', 35, 'r'], ['−', 245, 'k'], ['+', 259, 'r']] as const)
+      for (const x of [L + 4, Rr - 4]) s += `<text class="bb-sign ${c}" x="${x}" y="${y + 3}" text-anchor="middle">${t}</text>`;
+    for (let c = 0; c < COLS; c++) for (const y of [52, 229]) s += `<text class="bb-lab" transform="translate(${BX + c * P} ${y}) rotate(-90)" text-anchor="middle" dy="1.8">${c + 1}</text>`;
+    const rowLab = (l: string, y: number) => [L + 4, Rr - 4].map((x) => `<text class="bb-lab" transform="translate(${x} ${y}) rotate(-90)" text-anchor="middle" dy="1.8">${l}</text>`).join('');
+    'jihgf'.split('').forEach((l, i) => { s += rowLab(l, holePos(stripHole(0, 0, i)).y); });
+    'edcba'.split('').forEach((l, i) => { s += rowLab(l, holePos(stripHole(1, 0, i)).y); });
+    void isRailCol;
+    for (const h of ALL_HOLES) { const q = holePos(h); s += `<circle class="bb-hole" cx="${q.x}" cy="${q.y}" r="1.75"/>`; }
     $<SVGGElement>('#bb-static').innerHTML = s;
   })();
 
@@ -227,7 +230,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   };
   // 跳線：貼平在板上的直線段；有折點時走折線（例如先往下再往右）
   const defaultMid = (a: { x: number; y: number }, c: { x: number; y: number }) => ({ x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 });
-  const wireD = (w: BWire, a = endPos(w.a), c = endPos(w.b)) => (w.bend ? `M${a.x} ${a.y}L${w.bend.x} ${w.bend.y}L${c.x} ${c.y}` : `M${a.x} ${a.y}L${c.x} ${c.y}`);
+  const wireD = (w: BWire, a = endPos(w.a), c = endPos(w.b)) => `M${a.x} ${a.y}${(w.pts ?? []).map((q) => `L${q.x} ${q.y}`).join('')}L${c.x} ${c.y}`;
+  const wireMid = (w: BWire, a: { x: number; y: number }, c: { x: number; y: number }) => (w.pts?.length ? w.pts[Math.floor((w.pts.length - 1) / 2)] : defaultMid(a, c));
 
   // ---- 渲染 ----
   function renderParts() {
@@ -268,10 +272,10 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     for (const w of b.wires) {
       const a = endPos(w.a), c = endPos(w.b), d = wireD(w, a, c);
       const sl = sel?.k === 'wire' && sel.id === w.id;
-      s += `<g class="bb-w${sl ? ' sel' : ''}" data-wire="${w.id}"><path class="bb-whit" d="${d}"/><path class="bb-wire${freshWire === w.id ? ' bb-draw' : ''}" pathLength="1" d="${d}" style="stroke:${w.color}"/>`;
-      for (const q of [a, c]) s += `<rect class="bb-wend" x="${q.x - 2.2}" y="${q.y - 2.2}" width="4.4" height="4.4" rx="1" style="fill:${w.color}"/>`;
+      s += `<g class="bb-w${sl ? ' sel' : ''}" data-wire="${w.id}"><path class="bb-whit" d="${d}"/><path class="bb-wire${w.thick ? ' thick' : ''}${freshWire === w.id ? ' bb-draw' : ''}" pathLength="1" d="${d}" style="stroke:${w.color}"/>`;
+      if (!w.thick) for (const q of [a, c]) s += `<rect class="bb-wend" x="${q.x - 2.2}" y="${q.y - 2.2}" width="4.4" height="4.4" rx="1" style="fill:${w.color}"/>`;
       if (sl) {
-        const m = w.bend ?? defaultMid(a, c);
+        const m = wireMid(w, a, c);
         s += `<circle class="bb-hd" data-hd="a" cx="${a.x}" cy="${a.y}" r="4.6"/><circle class="bb-hd" data-hd="b" cx="${c.x}" cy="${c.y}" r="4.6"/><circle class="bb-hd mid" data-hd="m" cx="${m.x}" cy="${m.y}" r="4"/>`;
       }
       s += '</g>';
@@ -296,7 +300,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
         `<button data-a="del" title="刪除（Delete）" aria-label="刪除"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><path d="M6 2h4l.5 1H13v1.2H3V3h2.5zM4 5h8l-.6 8.2a1 1 0 0 1-1 .9H5.6a1 1 0 0 1-1-.9z"/></svg></button>` + prop;
     } else {
       const w = b.wires.find((x) => x.id === sel!.id)!;
-      const a = endPos(w.a), c = endPos(w.b), m = w.bend ?? defaultMid(a, c);
+      const a = endPos(w.a), c = endPos(w.b), m = wireMid(w, a, c);
       pos = toScreen(m.x, m.y - 6);
       html = WIRE_COLORS.map((c2) => `<button class="sw${w.color === c2 ? ' on' : ''}" data-a="col" data-c="${c2}" style="--c:${c2}" aria-label="跳線顏色"></button>`).join('') +
         `<button data-a="del" title="刪除（Delete）" aria-label="刪除"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><path d="M6 2h4l.5 1H13v1.2H3V3h2.5zM4 5h8l-.6 8.2a1 1 0 0 1-1 .9H5.6a1 1 0 0 1-1-.9z"/></svg></button>`;
@@ -447,7 +451,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     else if (drag.k === 'hd') {
       const d = drag;
       const wr = b.wires.find((q) => q.id === d.id)!;
-      if (d.which === 'm') wr.bend = { x: Math.round((w.x - BX) / (P / 2)) * (P / 2) + BX, y: Math.round(w.y / (P / 2)) * (P / 2) };
+      if (d.which === 'm') wr.pts = [{ x: Math.round((w.x - BX) / (P / 2)) * (P / 2) + BX, y: Math.round(w.y / (P / 2)) * (P / 2) }];
       else { const en = endAt(w.x, w.y); const target = en ? endPos(en) : w; showRing(en ? endPos(en) : null); d.x = target.x; d.y = target.y; }
       renderWiresLive(wr, d);
     }
@@ -460,7 +464,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     const ha = g?.querySelector('[data-hd="a"]'), hb = g?.querySelector('[data-hd="b"]'), hm = g?.querySelector('[data-hd="m"]');
     ha?.setAttribute('cx', String(a.x)); ha?.setAttribute('cy', String(a.y));
     hb?.setAttribute('cx', String(c.x)); hb?.setAttribute('cy', String(c.y));
-    const m = wr.bend ?? defaultMid(a, c);
+    const m = wireMid(wr, a, c);
     hm?.setAttribute('cx', String(m.x)); hm?.setAttribute('cy', String(m.y));
   }
   function drawLink() {
@@ -497,7 +501,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       const wr = b.wires.find((q) => q.id === d.id)!;
       if (d.which !== 'm') {
         const en = endAt(w.x, w.y);
-        if (en) { if (d.which === 'a') wr.a = en; else wr.b = en; wr.bend = undefined; } else say('這裡沒有孔，跳線放回原位');
+        if (en) { if (d.which === 'a') wr.a = en; else wr.b = en; wr.pts = undefined; } else say('這裡沒有孔，跳線放回原位');
       }
       renderParts();
       renderOut();
@@ -686,40 +690,46 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       b.parts.push(p);
       return p;
     };
-    // 照 Tinkercad 範本：三顆 IC 一列跨溝槽、DIP 開關在左、跳線全是水平／垂直短線，不交叉
-    const ic = (t: PartType, c0: number) => mk(t, stripHole(0, c0, 4));
-    mk('DIP', stripHole(0, 0, 4), { bits: 0 });
-    for (const [t, c0] of [['7404', 5], ['7408', 13], ['7432', 21]] as const) ic(t, c0);
-    const psu = mk('BAT', { x: BX - 150, y: 168 });
-    const led = mk('LED', { x: BX + 28 * P, y: -42 }, { label: 'F', color: LED_COLORS[0] });
-    mk('RES', { x: BX + 29 * P, y: -42 }, { ohms: 220, rot: 90 });
-    const W = (x: End, y: End, color: string, bend?: { x: number; y: number }) => b.wires.push({ id: nid++, a: x, b: y, color, ...(bend ? { bend } : {}) });
+    // 照 Tinkercad 範本：F = A·B + A'·C。三顆 IC 一列跨溝槽，DIP 開關上排插＋軌、下排插 i 列；
+    // 跳線只走水平／垂直、貼平在板上、互不交叉；紅＝＋5V、黑＝接地，每個訊號一種顏色
+    const C = (n: number) => n - 1; // 板上印的欄號（1 起算）→ 程式欄號
+    mk('DIP', railHole(1, C(1)), { bits: 0 });
+    for (const [t, c0] of [['7404', 5], ['7408', 13], ['7432', 21]] as const) mk(t, stripHole(0, C(c0), 4));
+    const psu = mk('BAT', { x: BX - 150, y: 200 });
+    const led = mk('LED', { x: BX + C(24) * P, y: -35 }, { label: 'F', color: LED_COLORS[0] });
+    mk('RES', { x: BX + C(25) * P, y: -35 }, { ohms: 220, rot: 90 }); // 上端碰 LED 陰極、下端插上方 − 軌
+    const W = (x: End, y: End, color: string, extra: Partial<BWire> = {}) => b.wires.push({ id: nid++, a: x, b: y, color, ...extra });
     const H = (h: Hole): End => ({ h });
-    const top = (c: number, row: string) => H(stripHole(0, c, 'jihgf'.indexOf(row)));
-    const bot = (c: number, row: string) => H(stripHole(1, c, 'edcba'.indexOf(row)));
-    const RED = '#e53935', BLK = '#3a3a3a', BLU = '#29a3d9', GRN = '#43a047', PUR = '#7e3ba8', YEL = '#fdd835', ORG = '#fb8c00', TEA = '#00897b', PNK = '#d81b8c';
-    // 電源供應器 → 下方電源軌（先往下再往右）
-    const pp = pinPos(psu, 0), pm = pinPos(psu, 1), r3 = holePos(railHole(3, 0)), r2 = holePos(railHole(2, 0));
-    W({ p: psu.id, n: 0 }, H(railHole(3, 0)), RED, { x: pp.x, y: r3.y });
-    W({ p: psu.id, n: 1 }, H(railHole(2, 0)), BLK, { x: pm.x, y: r2.y });
-    // 開關上排與 IC 的 VCC 接＋；IC 的 GND 接－
-    for (const c of [0, 1, 2, 5, 13, 21]) W(H(railHole(1, c)), top(c, 'j'), RED);
-    for (const c of [11, 19, 27]) W(bot(c, 'a'), H(railHole(2, c)), BLK);
-    // 訊號（下半部）
-    W(bot(0, 'd'), bot(5, 'd'), BLU);    // A → NOT
-    W(bot(5, 'c'), bot(13, 'c'), BLU);   // A → AND 1A
-    W(bot(1, 'b'), bot(14, 'b'), GRN);   // B → AND 1B
-    W(bot(6, 'd'), bot(16, 'd'), YEL);   // A' → AND 2A
-    W(bot(2, 'a'), bot(4, 'a'), PUR);    // C：繞到上半部再回來，避開其他線
-    W(bot(4, 'e'), top(4, 'f'), PUR);
-    W(top(4, 'g'), top(12, 'g'), PUR);
-    W(top(12, 'f'), bot(12, 'e'), PUR);
-    W(bot(12, 'a'), bot(17, 'a'), PUR);  // C → AND 2B
-    W(bot(15, 'c'), bot(21, 'c'), ORG);  // AB → OR
-    W(bot(18, 'd'), bot(22, 'd'), TEA);  // A'C → OR
-    W(bot(23, 'c'), bot(28, 'c'), PNK);  // F
-    W(bot(28, 'e'), top(28, 'f'), PNK);
-    W(top(28, 'j'), { p: led.id, n: 1 }, RED); // LED 長腳（陽極）
+    const top = (c: number, row: string) => H(stripHole(0, C(c), 'jihgf'.indexOf(row)));
+    const bot = (c: number, row: string) => H(stripHole(1, C(c), 'edcba'.indexOf(row)));
+    const rail = (k: number, c: number) => H(railHole(k, C(c)));
+    const [BLK, RED, ORG, YEL, GRN, CYA, BLU, PUR, PNK] = WIRE_COLORS;
+    // 電源供應器 → 下方電源軌（粗線，先往下再往右）
+    const pp = pinPos(psu, 0), pm = pinPos(psu, 1);
+    W({ p: psu.id, n: 0 }, rail(3, 1), RED, { thick: true, pts: [{ x: pp.x, y: holePos(railHole(3, 0)).y }] });
+    W({ p: psu.id, n: 1 }, rail(2, 1), BLK, { thick: true, pts: [{ x: pm.x, y: holePos(railHole(2, 0)).y }] });
+    // 下方電源軌 → 上方電源軌（電源軌上下各自獨立）
+    W(rail(3, 28), rail(1, 28), RED);
+    W(rail(2, 29), rail(0, 29), BLK);
+    // IC 電源：VCC（第 14 腳，j 列）接＋，GND（第 7 腳，a 列）接 −
+    for (const c of [5, 13, 21]) W(rail(1, c), top(c, 'j'), RED);
+    for (const c of [11, 19, 27]) W(bot(c, 'a'), rail(2, c), BLK);
+    // 上半部
+    W(top(1, 'h'), top(15, 'h'), ORG);   // A → AND 4A
+    W(top(2, 'g'), top(14, 'g'), YEL);   // B → AND 4B
+    W(top(16, 'g'), top(23, 'g'), PUR);  // AB（AND 4Y）→ OR 4A
+    W(top(20, 'h'), top(22, 'h'), PNK);  // A'C → OR 4B
+    // 跨溝槽
+    W(top(1, 'f'), bot(1, 'e'), ORG);    // A
+    W(top(3, 'f'), bot(3, 'e'), GRN);    // C
+    W(bot(20, 'e'), top(20, 'f'), PNK);  // A'C
+    // 下半部
+    W(bot(1, 'd'), bot(5, 'd'), ORG);    // A → NOT 1A
+    W(bot(6, 'c'), bot(16, 'c'), CYA);   // A'（NOT 1Y）→ AND 2A
+    W(bot(3, 'b'), bot(17, 'b'), GRN);   // C → AND 2B
+    W(bot(18, 'd'), bot(20, 'd'), PNK);  // A'C（AND 2Y）
+    // 輸出 F（OR 4Y）→ LED 陽極
+    W(top(24, 'j'), { p: led.id, n: 1 }, BLU);
     freshPart = -1;
     renderParts();
     renderOut();

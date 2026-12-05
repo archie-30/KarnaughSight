@@ -4,10 +4,10 @@ export const COLS = 30;
 export const BX = 34; // 第 0 欄的 x
 export const GAP = 3 * P; // 中央溝槽：e 列到 f 列的距離
 export const WORLD_W = 474;
-export const WORLD_H = 288;
+export const WORLD_H = 272;
 const TOP_Y = [63, 77, 91, 105, 119]; // 上半 a–e
 const BOT_Y = [161, 175, 189, 203, 217]; // 下半 f–j
-const RAIL_Y = [14, 28, 259, 273]; // 上−、上＋、下−、下＋（與 Tinkercad 相同）
+const RAIL_Y = [21, 35, 245, 259]; // 上−、上＋、下−、下＋（與 Tinkercad 相同）
 
 /** 孔位：`s{半邊 0/1}-{欄}-{列 0..4}` 或電源軌 `r{0..3}-{欄}`（0 上−、1 上＋、2 下−、3 下＋；偶數為−、奇數為＋） */
 export type Hole = string;
@@ -19,10 +19,12 @@ export function holePos(h: Hole): { x: number; y: number } {
   const r = /^r(\d)-(\d+)$/.exec(h)!;
   return { x: BX + +r[2] * P, y: RAIL_Y[+r[1]] };
 }
+/** 電源軌每排 25 孔、5 孔一組（第 1–5、7–11、13–17、19–23、25–29 欄） */
+export const isRailCol = (c: number) => c < 29 && c % 6 !== 5;
 export const ALL_HOLES: Hole[] = [];
 for (let c = 0; c < COLS; c++) {
   for (let r = 0; r < 5; r++) ALL_HOLES.push(stripHole(0, c, r), stripHole(1, c, r));
-  for (let k = 0; k < 4; k++) ALL_HOLES.push(railHole(k, c));
+  if (isRailCol(c)) for (let k = 0; k < 4; k++) ALL_HOLES.push(railHole(k, c));
 }
 export function holeName(h: Hole): string {
   const m = /^s(\d)-(\d+)-(\d)$/.exec(h);
@@ -39,7 +41,7 @@ export function neighborHole(h: Hole): Hole {
 export const netKey = (h: Hole): string => {
   const m = /^s(\d)-(\d+)-\d$/.exec(h);
   if (m) return `c${m[1]}-${m[2]}`;
-  return `rail${+/^r(\d)/.exec(h)![1] % 2}`; // 上下電源軌同號相連
+  return `rail${/^r(\d)/.exec(h)![1]}`; // 上下電源軌各自獨立，要用線接起來
 };
 
 export type ICType = '7400' | '7402' | '7404' | '7408' | '7432' | '7486';
@@ -55,7 +57,7 @@ export interface Part {
   label?: string; v?: 0 | 1; color?: string; ohms?: number; bits?: number;
 }
 export type End = { h: Hole } | { p: number; n: number };
-export interface BWire { id: number; a: End; b: End; color: string; bend?: { x: number; y: number } }
+export interface BWire { id: number; a: End; b: End; color: string; pts?: { x: number; y: number }[]; thick?: boolean }
 export interface Board { parts: Part[]; wires: BWire[] }
 
 export interface PinDef { name: string; dx: number; dy: number }

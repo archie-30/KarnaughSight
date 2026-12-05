@@ -355,17 +355,17 @@ input.rolling::placeholder { color: transparent; }
 .bb-app { display: flex; flex-direction: column; user-select: none; -webkit-user-select: none; }
 .bb-stage { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 10px; height: calc(100vh - 120px); min-height: 480px; }
 @media (max-width: 900px) { .bb-stage { grid-template-columns: 1fr; height: auto; } .bb-canvas { height: 60vh; } }
-.bb-canvas { position: relative; padding: 0; overflow: hidden; background: #fff; cursor: grab; }
+.bb-canvas { position: relative; padding: 0; overflow: hidden; background: #F4F5F7; cursor: grab; }
 .bb-canvas.panning { cursor: grabbing; }
 .bb-svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; }
 /* 板子 */
-.bb-board { fill: #e4e4e4; stroke: #d0d0d0; stroke-width: .8; }
-.bb-groove { fill: #d5d5d5; }
-.bb-line.k { fill: #333; } .bb-line.r { fill: #d32f2f; }
+.bb-board { fill: #DDDDDD; }
+.bb-groove { fill: #D1D1D1; }
+.bb-line.k { fill: #313131; } .bb-line.r { fill: #933C42; }
 .bb-sign { font: 700 9px var(--font); pointer-events: none; }
-.bb-sign.k { fill: #333; } .bb-sign.r { fill: #d32f2f; }
-.bb-hole { fill: #545454; }
-.bb-lab { font: 5px var(--font); fill: #6e6e6e; pointer-events: none; }
+.bb-sign.k { fill: #313131; } .bb-sign.r { fill: #933C42; }
+.bb-hole { fill: #313131; }
+.bb-lab { font: 5.5px var(--font); fill: #5f5f5f; pointer-events: none; }
 .bb-lab2 { font: 700 8px var(--font); fill: #333; pointer-events: none; }
 /* 零件 */
 .bb-part { cursor: grab; }
@@ -406,6 +406,7 @@ input.rolling::placeholder { color: transparent; }
 .bb-whit { fill: none; stroke: transparent; stroke-width: 8; cursor: pointer; }
 .bb-wire { fill: none; stroke-width: 3.6; stroke-linecap: square; stroke-linejoin: miter; pointer-events: none; }
 .bb-w.sel .bb-wire { stroke-width: 4.2; }
+.bb-wire.thick { stroke-width: 5.2; stroke-linecap: round; stroke-linejoin: round; }
 .bb-draw { stroke-dasharray: 1; animation: bb-draw 220ms var(--out) both; }
 @keyframes bb-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .bb-wend { pointer-events: none; filter: brightness(.85); }
