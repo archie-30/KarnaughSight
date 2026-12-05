@@ -115,5 +115,5 @@ export function termToString(p: Implicant, vars: string[]): string {
 export function coverToString(cover: Implicant[], vars: string[], values: number[]): string {
   if (!values.some((v) => v === 1)) return '0';
   if (cover.length === 1 && termLiterals(cover[0], vars.length).length === 0) return '1';
-  return cover.map((p) => termToString(p, vars)).join(' + ');
+  return cover.map((p) => termToString(p, vars)).join('+');
 }

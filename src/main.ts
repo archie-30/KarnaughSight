@@ -5,7 +5,7 @@ import { renderKmap, GROUP_COLORS } from './ui/kmapView';
 import { renderCircuit } from './ui/circuitView';
 import { applyLayout, initDrag, loadLayout } from './ui/dragLayout';
 
-const EXAMPLES = ["A'B + AB'", "AB + A'C + BC", "A(B+C) + A'B'", 'A^B^C', "ABC + ABD + CD'", "A'B + CDE + AE'"];
+const EXAMPLES = ["A'B+AB'", "AB+A'C+BC", "A(B+C)+A'B'", 'A^B^C', "ABC+ABD+CD'", "A'B+CDE+AE'"];
 
 type Source = 'expr' | 'map' | 'table';
 const SRC_NAME: Record<Source, string> = { expr: '布林式', map: '卡諾圖', table: '真值表' };
@@ -18,7 +18,7 @@ interface State {
   error: string;
 }
 
-const state: State = { expr: "AB + A'C + BC", vars: [], values: [], source: 'expr', error: '' };
+const state: State = { expr: "AB+A'C+BC", vars: [], values: [], source: 'expr', error: '' };
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -65,7 +65,7 @@ function shell() {
           <section class="card panel reveal" id="p-expr" style="--d:0">
             <div class="card-head">${H('布林式')}<span class="badge" id="b-expr"></span></div>
             <div class="field">
-              <input id="expr" type="text" spellcheck="false" autocomplete="off" aria-label="布林式" value="${esc(state.expr)}" placeholder="例如 AB + A'C + BC" />
+              <input id="expr" type="text" spellcheck="false" autocomplete="off" aria-label="布林式" value="${esc(state.expr)}" placeholder="例如 AB+A'C+BC" />
               <button id="clear" class="btn subtle" title="清除">清除</button>
             </div>
             <p id="err" class="err" role="alert"></p>
@@ -108,7 +108,7 @@ function renderAll(focus?: { sel: string; m: string }) {
   $('#expr').toggleAttribute('aria-invalid', !!state.error);
   const changedSrc = state.source !== lastSource;
   const src = state.source;
-  setBadge($('#b-expr'), src === 'expr', '未同步', changedSrc);
+  setBadge($('#b-expr'), src === 'expr', '同步', changedSrc);
   $('#p-expr').classList.toggle('is-source', src === 'expr');
   document.querySelectorAll<HTMLElement>('.seg button').forEach((b) =>
     b.classList.toggle('on', src !== 'expr' && +b.dataset.n! === state.vars.length),
@@ -123,6 +123,12 @@ function renderAll(focus?: { sel: string; m: string }) {
   const dc = values.flatMap((v, m) => (v === 2 ? [m] : []));
   const isConst: 0 | 1 | null = !on.length ? 0 : res.cover.length === 1 && termLiterals(res.cover[0], n).length === 0 ? 1 : null;
   const lits = res.cover.reduce((s, p) => s + literalCount(p, n), 0);
+  // 從卡諾圖／真值表編輯時，把最簡式回填到布林式欄位
+  if (src !== 'expr') {
+    state.expr = text;
+    $<HTMLInputElement>('#expr').value = text;
+    $('#err').textContent = '';
+  }
   const sig = `${n}|${text}`;
   const play = sig !== lastSig;
   lastSig = sig;
