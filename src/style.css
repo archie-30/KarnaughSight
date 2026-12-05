@@ -471,13 +471,15 @@ input.rolling::placeholder { color: transparent; }
 /* 懸停與拉線：即時出現，不加延遲 */
 .bb-hr { fill: #E72324; stroke: #1a1a1a; stroke-width: .8; pointer-events: none; }
 .bb-hg { fill: none; stroke: #b4b4b4; stroke-width: .9; pointer-events: none; }
-.bb-align { fill: none; stroke: #0a84ff; stroke-width: .9; pointer-events: none; }
+.bb-align { fill: none; stroke: #0a84ff; stroke-width: .9; stroke-dasharray: 4 3; pointer-events: none; }
+.bb-alignseg { fill: none; stroke: #0a84ff; stroke-width: 6; stroke-linecap: round; opacity: .35; pointer-events: none; animation: bb-fade-in .14s cubic-bezier(.23,1,.32,1); }
+@keyframes bb-fade-in { from { opacity: 0; } }
 .bb-tip.ok { background: var(--accent); }
 .bb-pinin { fill: #4a4a4a; stroke: #f4f4f4; stroke-width: .8; pointer-events: none; }
 .bb-joint { fill: #2fa84f; stroke: #fff; stroke-width: 1; pointer-events: none; animation: bb-joint-in .22s cubic-bezier(.23,1,.32,1); transform-box: fill-box; transform-origin: center; }
 @keyframes bb-joint-in { from { transform: scale(.4); opacity: 0; } }
 .bb-snapring { fill: none; stroke: #2fa84f; stroke-width: 1.4; pointer-events: none; animation: bb-joint-in .18s cubic-bezier(.23,1,.32,1); transform-box: fill-box; transform-origin: center; }
-@media (prefers-reduced-motion: reduce) { .bb-joint, .bb-snapring, .bb-slide.flip, .bb-knob.flip { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .bb-joint, .bb-snapring, .bb-alignseg, .bb-slide.flip, .bb-knob.flip { animation: none; } }
 .bb-pinout { fill: none; stroke: #E72324; stroke-width: 1; stroke-dasharray: 1.6 1.1; pointer-events: none; }
 .bb-guide { fill: none; stroke: #8fd0f5; stroke-width: .7; pointer-events: none; }
 .bb-tmp { fill: none; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
