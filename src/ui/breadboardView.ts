@@ -179,18 +179,28 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   };
   function fitTarget() {
     const r = svg.getBoundingClientRect();
-    let x0 = BX - 30, y0 = -8, x1 = BX + (COLS - 1) * P + 30, y1 = WORLD_H + 2;
+    const boxes: { x0: number; y0: number; x1: number; y1: number }[] = [{ x0: BX - 30, y0: -8, x1: BX + (COLS - 1) * P + 30, y1: WORLD_H + 2 }];
     for (const p of b.parts) {
-      const bx = partBox(p);
+      const bx = partBox(p), q = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
       for (const [dx, dy] of [[bx.x0, bx.y0], [bx.x1, bx.y0], [bx.x0, bx.y1], [bx.x1, bx.y1]]) {
         const a = (p.rot * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
         const x = p.x + dx * c - dy * sn, y = p.y + dx * sn + dy * c;
-        x0 = Math.min(x0, x - 8); x1 = Math.max(x1, x + 8); y0 = Math.min(y0, y - 8); y1 = Math.max(y1, y + 8);
+        q.x0 = Math.min(q.x0, x - 8); q.x1 = Math.max(q.x1, x + 8); q.y0 = Math.min(q.y0, y - 8); q.y1 = Math.max(q.y1, y + 8);
       }
+      boxes.push(q);
     }
-    // 麵包板約佔畫面 70% 寬，但所有零件都要放得下
-    const boardW = (COLS - 1) * P + 56;
-    const k = Math.min((r.width * 0.7) / boardW, (r.width * 0.96) / (x1 - x0), (r.height * 0.88) / (y1 - y0));
+    const x0 = Math.min(...boxes.map((q) => q.x0)), x1 = Math.max(...boxes.map((q) => q.x1)), y0 = Math.min(...boxes.map((q) => q.y0)), y1 = Math.max(...boxes.map((q) => q.y1));
+    // 麵包板約佔畫面 70% 寬，所有零件都要放得下；右上角讓出檢查器的位置，零件不會被蓋到
+    const boardW = (COLS - 1) * P + 56, IW = 260, IH = 230;
+    let k = Math.min((r.width * 0.7) / boardW, (r.width * 0.96) / (x1 - x0), (r.height * 0.88) / (y1 - y0));
+    for (let i = 0; i < 40; i++, k *= 0.97) {
+      let x = (r.width - (x1 - x0) * k) / 2 - x0 * k;
+      const y = (r.height - (y1 - y0) * k) / 2 - y0 * k;
+      // 上方會碰到檢查器的零件，右緣要在檢查器左邊
+      const over = Math.max(0, ...boxes.filter((q) => q.y0 * k + y < IH).map((q) => q.x1 * k + x - (r.width - IW)));
+      const room = x0 * k + x - 12; // 左邊還能讓出的空間
+      if (over <= room) { x -= over; return { k, x, y }; }
+    }
     return { k, x: (r.width - (x1 - x0) * k) / 2 - x0 * k, y: (r.height - (y1 - y0) * k) / 2 - y0 * k };
   }
   function fit() {
@@ -275,6 +285,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
         const k = g.querySelector<SVGElement>('.bb-knob')!;
         k.style.transform = `translateX(${p.v ? P + 1 : 0}px)`;
       } else if (isIC(p.type)) g.classList.toggle('off', running && sim.unpowered.includes(p.id));
+      else if (p.type === 'BAT') g.querySelector('.bb-amp')!.textContent = `${running ? sim.mA.toFixed(2) : '0.00'} mA`;
     }
     void insMap;
     msgErrors(sim.errors);
@@ -316,7 +327,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   let inspKey = '';
   function renderSelBar() {
     renderBar();
-    if (!sel || wiring) { insp.classList.remove('in'); inspKey = ''; return; }
+    // 拖曳中不出現，放下後才淡入
+    if (!sel || wiring || (drag?.k === 'part' && (drag.moved || drag.fromPanel))) { insp.classList.remove('in'); inspKey = ''; return; }
     let title: string, body: string;
     if (sel.k === 'part') {
       const p = partOf(sel.id);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { derive, holePos, insertedHoles, railHole, stripHole, type Board, type End, type Part } from './breadboard';
+import { derive, holePos, simulate, insertedHoles, railHole, stripHole, type Board, type End, type Part } from './breadboard';
 
 let id = 1;
 const part = (type: Part['type'], x: number, y: number, extra: Partial<Part> = {}): Part => ({ id: id++, type, x, y, rot: 0, ...extra });
@@ -54,6 +54,15 @@ describe('breadboard', () => {
     expect(insertedHoles(b).get(ic.id)).toBeUndefined();
     ic.rot = 360;
     expect(insertedHoles(b).get(ic.id)?.length).toBe(14);
+  });
+  it('estimates supply current and warns about LED without resistor', () => {
+    const b = andBoard();
+    b.parts[0].bits = 0b11;
+    expect(simulate(b).mA).toBeCloseTo(3000 / 220, 1);
+    b.parts = b.parts.filter((p) => p.type !== 'RES');
+    b.wires.push(wire(bot(21, 'a'), H(railHole(2, 24))));
+    const s = simulate(b);
+    expect(s.errors.some((e) => e.includes('沒有串聯電阻'))).toBe(true);
   });
   it('missing power wire gives an error', () => {
     const b = andBoard();

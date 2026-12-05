@@ -147,6 +147,8 @@ export interface Sim {
   leds: Map<number, { v: Val; state: LedState }>;
   unpowered: number[];
   errors: string[];
+  /** 估計電源輸出電流（mA）：每顆亮的 LED 以 (5V − 2V) ÷ 串聯電阻估算 */
+  mA: number;
 }
 
 export function simulate(b: Board, override?: Map<string, 0 | 1>): Sim {
@@ -177,7 +179,8 @@ export function simulate(b: Board, override?: Map<string, 0 | 1>): Sim {
     if (p.type === 'SW') union(pinNode(p.id, 1), pinNode(p.id, (override?.get(String(p.id)) ?? p.v ?? 0) ? 2 : 0));
     if (p.type === 'DIP') for (let k = 0; k < 4; k++) if (override?.get(`${p.id}:${k}`) ?? ((p.bits ?? 0) >> k) & 1) union(pinNode(p.id, k), pinNode(p.id, k + 4));
   }
-  for (const p of b.parts) if (p.type === 'RES') resNets.add(find(pinNode(p.id, 0)));
+  const resOhm = new Map<string, number>();
+  for (const p of b.parts) if (p.type === 'RES') { resNets.add(find(pinNode(p.id, 0))); resOhm.set(find(pinNode(p.id, 0)), p.ohms ?? 220); }
   const base: [string, number][] = [];
   const errors: string[] = [];
   for (const p of b.parts) if (p.type === 'BAT') base.push([find(pinNode(p.id, 0)), 1], [find(pinNode(p.id, 1)), 0]);
@@ -214,6 +217,7 @@ export function simulate(b: Board, override?: Map<string, 0 | 1>): Sim {
   }
   if (conflict) errors.push('有兩個輸出（或電源與地）接在同一條線上且電位不同，短路了');
   const leds = new Map<number, { v: Val; state: LedState }>();
+  let mA = 0;
   for (const p of b.parts) {
     if (p.type !== 'LED') continue;
     const kn = find(pinNode(p.id, 0)), an = find(pinNode(p.id, 1));
@@ -222,8 +226,10 @@ export function simulate(b: Board, override?: Map<string, 0 | 1>): Sim {
     const lit = va === 1 && vk === 0;
     const hasRes = resNets.has(an) || resNets.has(kn);
     leds.set(p.id, { v: lit ? 1 : 0, state: lit ? (hasRes ? 'on' : 'burnt') : 'off' });
+    if (lit && hasRes) mA += 3000 / (resOhm.get(an) ?? resOhm.get(kn) ?? 220);
+    if (lit && !hasRes) errors.push(`LED ${p.label ?? ''} 沒有串聯電阻，實際會燒壞`);
   }
-  return { leds, unpowered, errors };
+  return { leds, unpowered, errors, mA };
 }
 
 export interface InputRef { key: string; label: string }
