@@ -330,3 +330,48 @@ input.rolling { color: transparent; caret-color: transparent; }
 @keyframes roll-out { from { transform: none; opacity: 1; } to { transform: translateY(-120%); opacity: 0; } }
 @keyframes roll-in { from { transform: translateY(120%); opacity: 0; } to { transform: none; opacity: 1; } }
 input.rolling::placeholder { color: transparent; }
+
+/* 接線工作區 */
+[hidden] { display: none !important; }
+.view-in { animation: view-in 260ms var(--ease-decel) both; }
+@keyframes view-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+#view-wire { gap: 12px; }
+.ws-top { padding: 12px 16px; }
+.ws-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ws-sp { flex: 1; }
+.ws-help { margin: 8px 0 0; font-size: 13px; color: var(--text-2); }
+.ws-help.warn { color: var(--err); }
+.ws-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; align-items: start; }
+@media (max-width: 1000px) { .ws-grid { grid-template-columns: 1fr; } }
+.ws-canvas-card { padding: 0; overflow: hidden; }
+.ws-svg { display: block; width: 100%; height: auto; touch-action: none; user-select: none; background: var(--card); }
+.ws-dot { fill: var(--stroke-strong); opacity: 0.5; }
+.ws-node { cursor: grab; }
+.ws-node:active { cursor: grabbing; }
+.ws-body { fill: var(--card-2); stroke: var(--text); stroke-width: 1.8; stroke-linejoin: round; }
+.ws-arc { fill: none; }
+.ws-bub { fill: var(--card); stroke: var(--text); stroke-width: 1.8; }
+.ws-node.sel .ws-body, .ws-node.sel .ws-io { stroke: var(--accent); stroke-width: 2.4; }
+.ws-io { fill: var(--card-2); stroke: var(--text-3); stroke-width: 1.6; transition: fill 120ms var(--ease-decel); }
+.ws-io.on { fill: var(--accent-soft); stroke: var(--accent); }
+.ws-t { font: 700 15px var(--mono); fill: var(--text); pointer-events: none; }
+.ws-v { font: 14px var(--mono); fill: var(--accent); pointer-events: none; }
+.ws-name { font: 11px var(--font); fill: var(--text-3); pointer-events: none; }
+.ws-port { fill: var(--card); stroke: var(--text-2); stroke-width: 1.8; cursor: crosshair; transition: r 100ms var(--ease-decel), fill 100ms; }
+.ws-port:hover { r: 8; fill: var(--accent-soft); stroke: var(--accent); }
+.ws-wire { fill: none; stroke: var(--text-3); stroke-width: 2.2; stroke-linecap: round; transition: stroke 120ms var(--ease-decel); }
+.ws-wire.hi { stroke: var(--accent); }
+.ws-wire.lo { stroke: var(--text-3); }
+.ws-wire.sel { stroke: var(--ok); stroke-width: 3.2; }
+.ws-wire.tmp { stroke: var(--accent); stroke-dasharray: 5 5; pointer-events: none; }
+.ws-hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
+.ws-empty { font: 15px var(--font); fill: var(--text-3); pointer-events: none; }
+.ws-side { padding: 14px 16px; }
+.ws-h { margin: 0; font-size: 16px; }
+.ws-err { margin: 6px 0 0; color: var(--err); font-size: 14px; }
+.ws-gc { margin: 8px 0; font-size: 13px; }
+.ws-tt { max-height: 260px; }
+.ws-cmp { margin: 10px 0; font-size: 13px; }
+.ws-cmp.ok { color: var(--ok); }
+.ws-cmp.bad { color: var(--err); }
+.ws-cmp.muted { color: var(--text-2); }
