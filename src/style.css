@@ -285,7 +285,7 @@ body.is-dragging .col { min-height: 120px; }
 
 /* 邏輯閘圖示說明 */
 .gate-body[hidden] { display: none; }
-.gate-body { margin-bottom: 12px; }
+.gate-body { padding-bottom: 12px; box-sizing: border-box; }
 .gate-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
 .gate-card { border: 1px solid var(--stroke, rgba(0,0,0,.09)); border-radius: 8px; padding: 8px 10px; display: grid; gap: 4px; justify-items: start; }
 .gate-card.used { background: var(--accent-soft); }
@@ -300,11 +300,6 @@ body.is-dragging .col { min-height: 120px; }
 .gate-note { margin: 8px 0 0; font-size: 12px; color: var(--text-2); }
 .err { font-size: 12px; min-height: 0; margin: 4px 0 0; }
 .err:empty { display: none; }
-.gate-body.show .gate-card { animation: gate-in 260ms var(--ease-decel) both; animation-delay: calc(var(--k) * 28ms); }
-@keyframes gate-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.gate-body.show .gate-note { animation: fade 200ms var(--ease-decel) 240ms both; }
-@media (prefers-reduced-motion: reduce) { .gate-body.show .gate-card, .gate-body.show .gate-note { animation: none; } }
-.proc-body.show :is(.step-no, h3, .eq, .round-t, .lead-p, .result, p) { animation: line-in 280ms var(--ease-decel) both; animation-delay: calc(var(--k) * 40ms); }
 @keyframes line-in { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .proc-body.show :is(.step-no, h3, .eq, .round-t, .lead-p, .result, p) { animation: none; } }
 /* 變數減少：被移除的格子縮小淡出 */
@@ -334,3 +329,4 @@ input.rolling { color: transparent; caret-color: transparent; }
 .roll-row .ri { opacity: 0; animation: roll-in 300ms var(--ease-decel) both; }
 @keyframes roll-out { from { transform: none; opacity: 1; } to { transform: translateY(-120%); opacity: 0; } }
 @keyframes roll-in { from { transform: translateY(120%); opacity: 0; } to { transform: none; opacity: 1; } }
+input.rolling::placeholder { color: transparent; }
