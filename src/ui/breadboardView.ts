@@ -72,15 +72,14 @@ function partArt(p: Part): string {
         `<path class="bb-dome" d="M-1.5 -26V-39a8.5 8.5 0 0 1 17 0v13z"/><rect class="bb-ledhi" x="1" y="-43" width="2.6" height="13" rx="1.3"/></g>`;
     case 'RES': {
       const bs = bands(p.ohms ?? 220);
-      return `<path class="bb-wl" d="M0 0H${4 * P}"/><rect class="bb-resb" x="${P * 1.1}" y="-4.2" width="${P * 1.8}" height="8.4" rx="4.2"/>${bs.map((c, i) => `<rect x="${P * 1.1 + 5 + i * 4.6}" y="-4.2" width="1.7" height="8.4" fill="${c}"/>`).join('')}`;
+      return `<path class="bb-wl res" d="M0 0H${4 * P}"/><rect class="bb-resb" x="${P * 1.05}" y="-5.4" width="${P * 1.9}" height="10.8" rx="5.4"/>${bs.map((c, i) => `<rect x="${P * 1.05 + 5.5 + i * 4.8}" y="-5.4" width="2" height="10.8" fill="${c}"/>`).join('')}`;
     }
     case 'SW':
       // 撥動開關：大小適中；撥到右邊（1）時撥桿變藍、上方顯示 ON
       return [0, 1, 2].map((i) => `<rect class="bb-leg" x="${i * P - 1.5}" y="-4" width="3" height="5"/>`).join('') +
         `<rect class="bb-swb" x="-6" y="-19" width="${2 * P + 12}" height="16" rx="2"/>` +
         `<rect class="bb-swt" x="-2" y="-15" width="${2 * P + 4}" height="8" rx="1.5"/>` +
-        `<g class="bb-knob${p.v ? ' on' : ''}" transform="translate(${p.v ? P + 1 : -1} 0)"><rect x="0" y="-17" width="${P + 1}" height="12" rx="1.5"/><path d="M4.5 -14v6M7.5 -14v6M10.5 -14v6"/></g>` +
-        `<text class="bb-swst${p.v ? ' on' : ''}" x="${P}" y="-23" text-anchor="middle">${p.v ? 'ON' : 'OFF'}</text>`;
+        `<g class="bb-knob${p.v ? ' on' : ''}" transform="translate(${p.v ? P + 1 : -1} 0)"><rect x="0" y="-17" width="${P + 1}" height="12" rx="1.5"/><path d="M4.5 -14v6M7.5 -14v6M10.5 -14v6"/></g>`;
     default:
       // 實驗室電源供應器：原點 = 紅色＋接線柱，黑色－在右邊一格
       return `<rect class="bb-psu" x="-74" y="-120" width="150" height="132" rx="3"/><rect class="bb-psu2" x="-74" y="-30" width="150" height="42" rx="0"/>
@@ -293,7 +292,9 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
           else if (!wired) ends += `<circle class="bb-pinout" cx="${d.dx}" cy="${d.dy}" r="1.9"/>`;
         });
       }
-      s += `<g class="${cls}" data-part="${p.id}" transform="translate(${p.x} ${p.y}) rotate(${p.rot})"><g class="bb-art">${partArt(p)}</g>${ends}${lab}${pins}</g>`;
+      // ON/OFF 字樣放在會發光的 .bb-art 外面，選取時才不會被藍色光暈蓋住
+      const swt = p.type === 'SW' ? `<text class="bb-swst${p.v ? ' on' : ''}" x="${P}" y="-23" text-anchor="middle">${p.v ? 'ON' : 'OFF'}</text>` : '';
+      s += `<g class="${cls}" data-part="${p.id}" transform="translate(${p.x} ${p.y}) rotate(${p.rot})"><g class="bb-art">${partArt(p)}</g>${swt}${ends}${lab}${pins}</g>`;
     }
     freshPart = -1;
     gParts.innerHTML = s;

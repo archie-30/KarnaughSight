@@ -405,7 +405,7 @@ input.rolling::placeholder { color: transparent; }
 .bb-part { cursor: grab; }
 .bb-part:active { cursor: grabbing; }
 .bb-pin { fill: transparent; }
-.bb-leg { fill: #c4c4c4; }
+.bb-leg { fill: #a9a9a9; stroke: #7a7a7a; stroke-width: .6; }
 .bb-icb { fill: #2e2e2e; }
 .bb-part.off .bb-icb { fill: #5a5a5a; }
 .bb-notch { fill: #1c1c1c; }
@@ -423,6 +423,7 @@ input.rolling::placeholder { color: transparent; }
 @keyframes bb-slide-dn { from { translate: 0 -13px; } }
 .bb-slide.on { fill: #fff; }
 .bb-wl { fill: none; stroke: #8f8f8f; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bb-wl.res { stroke-width: 2.8; }
 .bb-wl.led { stroke: #999; stroke-width: 2; }
 .bb-ledrim { fill: var(--c); filter: brightness(.5); transition: filter 160ms var(--out); }
 .bb-ledhi { fill: #fff; opacity: .09; pointer-events: none; transition: opacity 160ms var(--out); }
@@ -434,8 +435,8 @@ input.rolling::placeholder { color: transparent; }
 .bb-resb { fill: #d8b98a; }
 .bb-swb { fill: #3d3d3d; } .bb-swt { fill: #1b1b1b; }
 .bb-swl { font: 700 6px var(--font); fill: #bdbdbd; pointer-events: none; }
-.bb-swst { font: 700 6px var(--font); fill: #8a8a8a; pointer-events: none; }
-.bb-swst.on { fill: #1e88d0; }
+.bb-swst { font: 700 7px var(--font); fill: #4a4a4a; stroke: #f4f4f4; stroke-width: 2.2px; paint-order: stroke; stroke-linejoin: round; pointer-events: none; }
+.bb-swst.on { fill: #0b62b0; }
 .bb-knob.flip { animation: bb-knob-off 160ms var(--out); }
 .bb-knob.on.flip { animation-name: bb-knob-on; }
 @keyframes bb-knob-on { from { translate: -16px 0; } }
