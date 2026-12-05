@@ -11,7 +11,7 @@ const simplify = (src: string) => {
 
 describe('parser', () => {
   it('支援多種寫法', () => {
-    expect(toTruthTable("A'B + AB'").values).toEqual(toTruthTable('A^B').values);
+    expect(toTruthTable("A'B+AB'").values).toEqual(toTruthTable('A^B').values);
     expect(toTruthTable('!(A&B)').values).toEqual([1, 1, 1, 0]);
     expect(toTruthTable('A(B+C)').values).toEqual(toTruthTable('AB+AC').values);
   });
@@ -29,8 +29,8 @@ describe('parser', () => {
 
 describe('Quine–McCluskey', () => {
   it('吸收律', () => expect(simplify('A+AB').text).toBe('A'));
-  it('共識項', () => expect(simplify("AB + A'C + BC").text).toBe("A'C + AB"));
-  it('XOR 不可化簡', () => expect(simplify('A^B').text).toBe("A'B + AB'"));
+  it('共識項', () => expect(simplify("AB + A'C + BC").text).toBe("A'C+AB"));
+  it('XOR 不可化簡', () => expect(simplify('A^B').text).toBe("A'B+AB'"));
   it('常數', () => {
     expect(simplify('A+A\'').text).toBe('1');
     expect(simplify("AA'").text).toBe('0');
