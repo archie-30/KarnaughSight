@@ -5,6 +5,7 @@ import { renderKmap, GROUP_COLORS } from './ui/kmapView';
 import { renderCircuit } from './ui/circuitView';
 import { renderGateLegend } from './ui/gateLegend';
 import { renderProcess } from './ui/processView';
+import { layoutFor } from './logic/kmap';
 import { applyLayout, DUR_SMOOTH, EASE_SMOOTH, initDrag, loadLayout, reduced } from './ui/dragLayout';
 
 const EXAMPLES = ["A'B+AB'", "AB+A'C+BC", "A(B+C)+A'B'", 'A^B^C', "ABC+ABD+CD'", "A'B+CDE+AE'"];
@@ -109,8 +110,9 @@ function shell() {
 let lastSig = '';
 let lastN = 0;
 let circTimer = 0;
+let pendingAnim = false; // 範例切換：整張圖與真值表重新彈出
 let gateOpen = false; // 邏輯閘圖示說明是否展開
-let procOpen = true; // 「化簡過程」是否展開
+let procOpen = false; // 「化簡過程」是否展開
 const CIRC_DELAY = 500; // 卡諾圖靜止多久後才更新電路圖（毫秒）
 
 /** 同一批 DOM 更新：被更新區塊的高度以彈簧動畫過渡；下方區塊因版面流動自然跟著位移，不另外做 FLIP（否則會重複位移而閃一下） */
@@ -189,15 +191,26 @@ function renderAll(focus?: { sel: string; m: string }) {
     $('#legend').innerHTML = res.cover.map((p, i) => `<span class="lg g${i % GROUP_COLORS}t"><i></i>${termHtml(p, vars)}</span>`).join('');
     const body = $('#kmap-body');
     body.innerHTML = renderKmap(vars, values, isConst === null ? res.cover : []);
-    if (nChanged && lastN) body.firstElementChild?.classList.add('swap');
+    const wrap = body.firstElementChild as HTMLElement | null;
+    if (wrap && lastN) {
+      if (pendingAnim) wrap.classList.add('swap');
+      else if (nChanged) {
+        // 只讓比原圖新增的格子彈出
+        const o = layoutFor(lastN), layers = lastN === 5 ? 2 : 1;
+        wrap.classList.add('swap-new');
+        wrap.querySelectorAll<SVGGElement>('.cell').forEach((g) => {
+          if (+g.dataset.l! >= layers || +g.dataset.r! >= o.rows || +g.dataset.c! >= o.cols) g.classList.add('new');
+        });
+      }
+    }
     syncSeg(n, !lastN);
 
     // 真值表（可編輯）
     const ttScroll = $('#p-tt').querySelector('.tt-wrap')?.scrollTop ?? 0;
     $('#p-tt').innerHTML = `
       <div class="card-head">${H('真值表')}${badgeHtml('table', '同步')}</div>
-      <div class="tt-wrap"><table class="tt"><thead><tr>${vars.map((v) => `<th>${v}</th>`).join('')}<th>F</th></tr></thead><tbody>
-      ${values.map((v, m) => `<tr class="${v === 1 ? 'one' : ''}">${vars.map((_, i) => `<td>${(m >> (n - 1 - i)) & 1}</td>`).join('')}<td class="f" data-m="${m}" tabindex="0" role="button" aria-label="m${m} 輸出 ${v === 2 ? 'X' : v}，按下切換">${v === 2 ? 'X' : v}</td></tr>`).join('')}
+      <div class="tt-wrap"><table class="tt${pendingAnim && lastN ? ' swap' : ''}"><thead><tr>${vars.map((v) => `<th>${v}</th>`).join('')}<th>F</th></tr></thead><tbody>
+      ${values.map((v, m) => `<tr class="${v === 1 ? 'one' : ''}" style="--k:${m}">${vars.map((_, i) => `<td>${(m >> (n - 1 - i)) & 1}</td>`).join('')}<td class="f" data-m="${m}" tabindex="0" role="button" aria-label="m${m} 輸出 ${v === 2 ? 'X' : v}，按下切換">${v === 2 ? 'X' : v}</td></tr>`).join('')}
       </tbody></table></div>`;
     const tw = $('#p-tt').querySelector<HTMLElement>('.tt-wrap');
     if (tw) tw.scrollTop = ttScroll;
@@ -313,7 +326,9 @@ function bind() {
       state.expr = b.dataset.ex!;
       $<HTMLInputElement>('#expr').value = state.expr;
       applyExpr();
+      pendingAnim = true;
       renderAll();
+      pendingAnim = false;
     }),
   );
   document.querySelectorAll<HTMLElement>('#seg button').forEach((b) =>
