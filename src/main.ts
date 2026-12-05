@@ -190,7 +190,21 @@ function renderAll(focus?: { sel: string; m: string }) {
     setBadge($('#b-map'), src === 'map', '同步', changedSrc);
     $('#legend').innerHTML = res.cover.map((p, i) => `<span class="lg g${i % GROUP_COLORS}t"><i></i>${termHtml(p, vars)}</span>`).join('');
     const body = $('#kmap-body');
+    const oldWrap = lastN > n && !pendingAnim ? (body.firstElementChild?.cloneNode(true) as HTMLElement | null) : null;
     body.innerHTML = renderKmap(vars, values, isConst === null ? res.cover : []);
+    if (oldWrap) {
+      // 變數減少：被拿掉的格子留在原位，縮小淡出後移除
+      const nl = layoutFor(n), layers = n === 5 ? 2 : 1;
+      oldWrap.classList.add('ghost');
+      let any = false;
+      oldWrap.querySelectorAll<SVGGElement>('.cell').forEach((g) => {
+        if (+g.dataset.l! >= layers || +g.dataset.r! >= nl.rows || +g.dataset.c! >= nl.cols) { g.classList.add('gone'); any = true; }
+      });
+      if (any && !reduced()) {
+        body.appendChild(oldWrap);
+        window.setTimeout(() => oldWrap.remove(), 420);
+      }
+    }
     const wrap = body.firstElementChild as HTMLElement | null;
     if (wrap && lastN) {
       if (pendingAnim) wrap.classList.add('swap');
