@@ -421,8 +421,8 @@ input.rolling::placeholder { color: transparent; }
 .bb-wl { fill: none; stroke: #9e9e9e; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 .bb-wl.led { stroke: #a3a3a3; stroke-width: 1.5; }
 .bb-ledrim { fill: var(--c); filter: brightness(.5); transition: filter 160ms var(--out); }
-.bb-ledhi { fill: #fff; opacity: .18; pointer-events: none; transition: opacity 160ms var(--out); }
-.bb-part.on .bb-ledhi { opacity: .45; }
+.bb-ledhi { fill: #fff; opacity: .09; pointer-events: none; transition: opacity 160ms var(--out); }
+.bb-part.on .bb-ledhi { opacity: .22; }
 .bb-dome { fill: var(--c); filter: brightness(.66) saturate(.95); transition: filter 160ms var(--out); }
 .bb-part.on .bb-dome { filter: brightness(1.18) saturate(1.2); }
 .bb-part.on .bb-ledrim { filter: brightness(.85); }

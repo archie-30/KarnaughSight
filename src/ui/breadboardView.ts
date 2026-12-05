@@ -67,7 +67,7 @@ function partArt(p: Part): string {
     case 'LED':
       // 照 Tinkercad：高圓頂燈帽（直身＋半圓頂）、窄凸緣、兩支灰腳（長腳＝陽極，中間有一個折）、左側一條淡亮面；
       // 熄滅是暗紅，亮起時整顆變亮色（不加光暈）
-      return `<path class="bb-wl led" d="M0 0V-12l3 -4V-24"/><path class="bb-wl led" d="M${P} 0V-24"/>` +
+      return `<path class="bb-wl led" d="M0 0V-7L4 -13V-24"/><path class="bb-wl led" d="M${P} 0V-10L${P - 4} -16V-24"/>` + // 兩腳從燈帽下方往外張開到接腳
         `<g class="bb-ledg" style="--c:${p.color ?? LED_COLORS[0]}"><rect class="bb-ledrim" x="-3" y="-26.5" width="${P + 6}" height="3.5" rx=".8"/>` +
         `<path class="bb-dome" d="M-1.5 -26V-46a8.5 8.5 0 0 1 17 0v20z"/><rect class="bb-ledhi" x="1" y="-50" width="2.6" height="19" rx="1.3"/></g>`;
     case 'RES': {
