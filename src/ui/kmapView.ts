@@ -44,37 +44,39 @@ export function renderKmap(vars: string[], values: number[], cover: Implicant[])
         </g>`;
       }
     }
-    // 圈組（只畫邊界，環繞時自然斷開）
+    // 圈組：只畫外框。跨滿整列/整欄 → 完整方框；被圖邊切成兩半（環繞）→ 在圖邊留開口
     cover.forEach((_, gi) => {
-      const inS = (l: number, r: number, c: number) =>
-        inGroup[gi](l, ((r % L.rows) + L.rows) % L.rows, ((c % L.cols) + L.cols) % L.cols);
+      const R = L.rows, C = L.cols;
+      const S = (r: number, c: number) => inGroup[gi](layer, ((r % R) + R) % R, ((c % C) + C) % C);
+      const fullCol = (c: number) => Array.from({ length: R }, (_, r) => S(r, c)).every(Boolean);
+      const fullRow = (r: number) => Array.from({ length: C }, (_, c) => S(r, c)).every(Boolean);
+      const up = (r: number, c: number) => S(r, c) && (r > 0 ? !S(r - 1, c) : !S(R - 1, c) || fullCol(c));
+      const dn = (r: number, c: number) => S(r, c) && (r < R - 1 ? !S(r + 1, c) : !S(0, c) || fullCol(c));
+      const lf = (r: number, c: number) => S(r, c) && (c > 0 ? !S(r, c - 1) : !S(r, C - 1) || fullRow(r));
+      const rt = (r: number, c: number) => S(r, c) && (c < C - 1 ? !S(r, c + 1) : !S(r, 0) || fullRow(r));
       const inset = 4 + (gi % 3) * 3.5;
       const cls = `g g${gi % GROUP_COLORS}`;
-      for (let r = 0; r < L.rows; r++) {
-        for (let c = 0; c < L.cols; c++) {
-          if (!inS(layer, r, c)) continue;
+      const line = (x1: number, y1: number, x2: number, y2: number) =>
+        `<line class="${cls}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+      for (let r = 0; r < R; r++) {
+        for (let c = 0; c < C; c++) {
+          if (!S(r, c)) continue;
           const x0 = LEFT + c * CELL, y0 = TOP + r * CELL, x1 = x0 + CELL, y1 = y0 + CELL;
-          const up = inS(layer, r - 1, c), dn = inS(layer, r + 1, c);
-          const lf = inS(layer, r, c - 1), rt = inS(layer, r, c + 1);
-          if (!up) {
-            const a = lf && !inS(layer, r - 1, c - 1) ? 0 : inset;
-            const b = rt && !inS(layer, r - 1, c + 1) ? 0 : inset;
-            s += `<line class="${cls}" x1="${x0 + a}" y1="${y0 + inset}" x2="${x1 - b}" y2="${y0 + inset}"/>`;
+          if (up(r, c)) {
+            const a = c > 0 && up(r, c - 1) ? 0 : inset, b = c < C - 1 && up(r, c + 1) ? 0 : inset;
+            s += line(x0 + a, y0 + inset, x1 - b, y0 + inset);
           }
-          if (!dn) {
-            const a = lf && !inS(layer, r + 1, c - 1) ? 0 : inset;
-            const b = rt && !inS(layer, r + 1, c + 1) ? 0 : inset;
-            s += `<line class="${cls}" x1="${x0 + a}" y1="${y1 - inset}" x2="${x1 - b}" y2="${y1 - inset}"/>`;
+          if (dn(r, c)) {
+            const a = c > 0 && dn(r, c - 1) ? 0 : inset, b = c < C - 1 && dn(r, c + 1) ? 0 : inset;
+            s += line(x0 + a, y1 - inset, x1 - b, y1 - inset);
           }
-          if (!lf) {
-            const a = up && !inS(layer, r - 1, c - 1) ? 0 : inset;
-            const b = dn && !inS(layer, r + 1, c - 1) ? 0 : inset;
-            s += `<line class="${cls}" x1="${x0 + inset}" y1="${y0 + a}" x2="${x0 + inset}" y2="${y1 - b}"/>`;
+          if (lf(r, c)) {
+            const a = r > 0 && lf(r - 1, c) ? 0 : inset, b = r < R - 1 && lf(r + 1, c) ? 0 : inset;
+            s += line(x0 + inset, y0 + a, x0 + inset, y1 - b);
           }
-          if (!rt) {
-            const a = up && !inS(layer, r - 1, c + 1) ? 0 : inset;
-            const b = dn && !inS(layer, r + 1, c + 1) ? 0 : inset;
-            s += `<line class="${cls}" x1="${x1 - inset}" y1="${y0 + a}" x2="${x1 - inset}" y2="${y1 - b}"/>`;
+          if (rt(r, c)) {
+            const a = r > 0 && rt(r - 1, c) ? 0 : inset, b = r < R - 1 && rt(r + 1, c) ? 0 : inset;
+            s += line(x1 - inset, y0 + a, x1 - inset, y1 - b);
           }
         }
       }
