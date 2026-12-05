@@ -62,17 +62,17 @@ function shell() {
   <div class="titlebar">
     <div class="app-icon" aria-hidden="true"><i></i><i></i><i></i><i class="on"></i></div>
     <span class="app-name">卡諾視界</span><span class="app-sub">KarnaughSight</span>
+    <nav class="nav" aria-label="功能">
+      <button class="nav-item active" id="nav-main" aria-current="page"><span class="nav-ic">▦</span>化簡與電路</button>
+      <button class="nav-item" id="nav-wire" title="麵包板接線：放 IC、拉跳線，反推真值表"><span class="nav-ic">⌁</span>接線工作區</button>
+      <button class="nav-item" disabled title="階段 5：本地 AI 讀圖"><span class="nav-ic">◎</span>電路圖辨識<small>即將推出</small></button>
+    </nav>
     <span class="chip ver" title="目前版本">v${__APP_VERSION__}</span>
     <button id="reset-layout" class="btn" title="把所有區塊放回預設位置">恢復預設版面</button>
     <button id="undo" class="icon-btn" title="上一步（Ctrl+Z）" aria-label="上一步" disabled>${ICON_UNDO}</button>
     <button id="redo" class="icon-btn" title="下一步（Ctrl+Y）" aria-label="下一步" disabled>${ICON_REDO}</button>
   </div>
   <div class="body">
-    <nav class="nav" aria-label="功能">
-      <button class="nav-item active" id="nav-main" aria-current="page"><span class="nav-ic">▦</span>化簡與電路</button>
-      <button class="nav-item" id="nav-wire" title="麵包板接線：放 IC、拉跳線，反推真值表"><span class="nav-ic">⌁</span>接線工作區</button>
-      <button class="nav-item" disabled title="階段 5：本地 AI 讀圖"><span class="nav-ic">◎</span>電路圖辨識<small>即將推出</small></button>
-    </nav>
     <main class="main">
       <div class="cols">
         <div class="col">
