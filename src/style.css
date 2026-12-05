@@ -59,13 +59,14 @@ code { font-family: var(--mono); background: var(--card-2); padding: 0 4px; bord
 /* 卡片 */
 .card { background: var(--card); border: 1px solid var(--stroke); border-radius: 8px; padding: 16px 18px; box-shadow: var(--shadow); }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
-h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: 0.01em; display: flex; align-items: center; gap: 10px; }
+h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: 0.01em; display: flex; align-items: center; gap: 7px; }
 .panel { transition: border-color 150ms var(--ease-decel), box-shadow 150ms var(--ease-decel); }
 .panel.is-source { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok), var(--shadow); }
-.panel.is-source .grip { background: var(--ok); }
-.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--card-2); color: var(--text-3); border: 1px solid var(--stroke); }
-.badge.src { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
-.badge.src::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.panel.is-source .grip::before { background: var(--ok); }
+.badge { --ic: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; font-size: 12px; line-height: 1; font-weight: 600; border-radius: 4px; background: var(--card-2); color: var(--text-2); border: 1px solid var(--stroke); white-space: nowrap; }
+.badge::before { content: ''; width: 12px; height: 12px; background: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; display: var(--ic-d, none); }
+.badge.sync { --ic-d: block; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2.5a5.5 5.5 0 0 0-5.4 4.5h1.1A4.4 4.4 0 0 1 11.6 5L9.8 6.8H14V2.6l-1.6 1.6A5.5 5.5 0 0 0 8 2.5zM2 9.2v4.2l1.6-1.6A5.5 5.5 0 0 0 13.4 9h-1.1A4.4 4.4 0 0 1 4.4 11L6.2 9.2z'/%3E%3C/svg%3E"); }
+.badge.src { --ic-d: block; --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6.4 11.6 3.2 8.4l-1 1 4.2 4.2 7.6-7.6-1-1z'/%3E%3C/svg%3E"); background: var(--ok); color: #fff; border-color: transparent; }
 .badge.fresh { animation: badge-in 160ms var(--ease-decel); }
 .label { font-size: 15px; }
 
@@ -188,24 +189,26 @@ summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
 @keyframes pop { from { transform: scale(0.9); } to { transform: none; } }
 @keyframes pop-td { from { transform: scale(0.8); opacity: 0.4; } to { transform: none; opacity: 1; } }
 @keyframes flash { from { opacity: 0.35; } to { opacity: 1; } }
-@keyframes badge-in { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+@keyframes badge-in { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
 .kmap .cell rect { transition: fill 100ms var(--ease-decel), stroke 100ms var(--ease-decel); }
 .kmap .val { transition: fill 100ms var(--ease-decel); }
 
 @media (max-width: 1000px) { .cols { grid-template-columns: minmax(0, 1fr); } }
 
 /* 拖曳把手：標題左側的色條 */
-.grip { position: relative; flex: none; width: 4px; height: 20px; border-radius: 3px; background: var(--accent); cursor: grab; touch-action: none; transition: width 100ms var(--ease-decel), background 150ms var(--ease-decel); }
+.grip { position: relative; flex: none; width: 7px; height: 20px; cursor: grab; touch-action: none; }
+.grip::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 3px; background: var(--accent); transition: width 100ms var(--ease-decel), background 150ms var(--ease-decel); }
 .grip::after { content: ''; position: absolute; inset: -6px -9px; }
-.grip:hover, .grip:focus-visible { width: 7px; }
-.grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.panel.dragging { box-shadow: 0 14px 32px rgba(0, 0, 0, 0.22); pointer-events: none; transition: none; animation: lift 120ms var(--ease-decel); }
-.panel.dragging .grip { cursor: grabbing; width: 7px; }
-.ph { border: 2px dashed var(--accent); border-radius: 8px; background: var(--accent-soft); animation: flash 160ms var(--ease-decel); }
+.grip:hover::before, .grip:focus-visible::before, .panel.dragging .grip::before { width: 7px; }
+.grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+.panel { transition: border-color 150ms var(--ease-decel), box-shadow 200ms var(--ease-decel), scale 200ms var(--ease-decel); }
+.panel.dragging { box-shadow: 0 16px 36px rgba(0, 0, 0, 0.2), 0 2px 6px rgba(0, 0, 0, 0.08); pointer-events: none; scale: 1.015; will-change: transform; z-index: 50; }
+.panel.dragging .grip { cursor: grabbing; }
+.ph { border: 2px dashed var(--accent); border-radius: 8px; background: var(--accent-soft); animation: ph-in 200ms var(--ease-decel); }
+@keyframes ph-in { from { opacity: 0; } to { opacity: 1; } }
 body.is-dragging { user-select: none; cursor: grabbing; }
 body.is-dragging .col { min-height: 120px; }
 .btn:disabled#reset-layout { opacity: 0.55; }
-@keyframes lift { from { transform: scale(1); } to { transform: scale(1.012); } }
 
 /* 捲軸：細、圓角、平時淡、滑過加粗（Fluent 風格） */
 .tt-wrap, .kmap-wrap, .circuit-wrap, .result { scrollbar-width: thin; scrollbar-color: var(--stroke-strong) transparent; }

@@ -39,18 +39,24 @@ export function renderCircuit(cover: Implicant[], vars: string[], isConst: 0 | 1
   const wire = (d: string) => wires.push(`<path class="wire" pathLength="1" style="--i:${Math.min(wi++, 24)}" d="${d}"/>`);
   const dot = (x: number, yy: number) => dots.push(`<circle class="dot" cx="${x}" cy="${yy}" r="3.2"/>`);
 
+  // 先算出每條匯流排最後一個接點，線只畫到那裡
+  const lastTap = new Map<string, number>();
+  const tap = (key: string, y: number) => lastTap.set(key, Math.max(lastTap.get(key) ?? 0, y));
+  rows.forEach(({ lits, gy, gh, k }) => {
+    lits.forEach((l, i) => tap(`${l.idx}${l.neg ? '-' : '+'}`, k === 1 ? gy + gh / 2 : gy + (gh * (i + 1)) / (k + 1)));
+  });
+
   // 輸入標籤、匯流排與反相器
-  const busBottom = bodyBottom + 14;
   usedVars.forEach((v) => {
     const xt = busX.get(`${v}+`)!;
     texts.push(`<text class="pin" x="${xt}" y="22" text-anchor="middle">${esc(vars[v])}</text>`);
-    wire(`M${xt} 30 V${busBottom}`);
+    wire(`M${xt} 30 V${Math.max(lastTap.get(`${v}+`) ?? 0, needComp.has(v) ? 48 : 30)}`);
     if (needComp.has(v)) {
       const xc = busX.get(`${v}-`)!;
       wire(`M${xt} 48 H${xc} V58`);
       dot(xt, 48);
       shapes.push(`<path class="gate" d="M${xc - 7.5} 58 H${xc + 7.5} L${xc} 74 Z"/><circle class="gate" cx="${xc}" cy="78" r="3.6"/>`);
-      wire(`M${xc} 82 V${busBottom}`);
+      wire(`M${xc} 82 V${Math.max(lastTap.get(`${v}-`) ?? 82, 82)}`);
     }
   });
 
