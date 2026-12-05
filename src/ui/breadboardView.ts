@@ -65,21 +65,22 @@ function partArt(p: Part): string {
       return s;
     }
     case 'LED':
-      // 原點 = 陽極（長腳），陰極在右邊一格
-      // 扁平 LED：兩隻細腳（長腳＝陽極，有一個彎）、寬一點的底座、圓頂、左上一條亮面
-      return `<path class="bb-wl led" d="M0 0V-11l2.5-3V-20"/><path class="bb-wl led" d="M${P} 0V-20"/>` +
-        `<g class="bb-ledg" style="--c:${p.color ?? LED_COLORS[0]}"><rect class="bb-ledrim" x="-2.5" y="-23" width="${P + 5}" height="4.2" rx="1"/><path class="bb-dome" d="M-.5 -22.5V-32a7.5 7.5 0 0 1 15 0v9.5z"/><rect class="bb-ledhi" x="1.8" y="-34" width="2.6" height="9" rx="1.3"/></g>`;
+      // 照 Tinkercad：高圓頂燈帽（直身＋半圓頂）、窄凸緣、兩支灰腳（長腳＝陽極，中間有一個折）、左側一條淡亮面；
+      // 熄滅是暗紅，亮起時整顆變亮色（不加光暈）
+      return `<path class="bb-wl led" d="M0 0V-12l3 -4V-24"/><path class="bb-wl led" d="M${P} 0V-24"/>` +
+        `<g class="bb-ledg" style="--c:${p.color ?? LED_COLORS[0]}"><rect class="bb-ledrim" x="-3" y="-26.5" width="${P + 6}" height="3.5" rx=".8"/>` +
+        `<path class="bb-dome" d="M-1.5 -26V-46a8.5 8.5 0 0 1 17 0v20z"/><rect class="bb-ledhi" x="1" y="-50" width="2.6" height="19" rx="1.3"/></g>`;
     case 'RES': {
       const bs = bands(p.ohms ?? 220);
       return `<path class="bb-wl" d="M0 0H${4 * P}"/><rect class="bb-resb" x="${P * 1.1}" y="-4.2" width="${P * 1.8}" height="8.4" rx="4.2"/>${bs.map((c, i) => `<rect x="${P * 1.1 + 5 + i * 4.6}" y="-4.2" width="1.7" height="8.4" fill="${c}"/>`).join('')}`;
     }
     case 'SW':
-      // 撥動開關：放大、撥桿有防滑紋；撥到右邊（1）時撥桿變藍並顯示 ON
-      return [0, 1, 2].map((i) => `<rect class="bb-leg" x="${i * P - 1.6}" y="-4" width="3.2" height="5"/>`).join('') +
-        `<rect class="bb-swb" x="-8" y="-30" width="${2 * P + 16}" height="27" rx="2"/><text class="bb-swl" x="-4" y="-24">0</text><text class="bb-swl" x="${2 * P + 4}" y="-24" text-anchor="end">1</text>` +
-        `<rect class="bb-swt" x="-3" y="-21" width="${2 * P + 6}" height="12" rx="2"/>` +
-        `<g class="bb-knob${p.v ? ' on' : ''}" transform="translate(${p.v ? P + 2 : -1} 0)"><rect x="0" y="-24" width="${P + 1}" height="18" rx="2"/><path d="M4 -19v8M7.5 -19v8M11 -19v8"/></g>` +
-        `<text class="bb-swst${p.v ? ' on' : ''}" x="${P}" y="-35" text-anchor="middle">${p.v ? 'ON' : 'OFF'}</text>`;
+      // 撥動開關：大小適中；撥到右邊（1）時撥桿變藍、上方顯示 ON
+      return [0, 1, 2].map((i) => `<rect class="bb-leg" x="${i * P - 1.5}" y="-4" width="3" height="5"/>`).join('') +
+        `<rect class="bb-swb" x="-6" y="-19" width="${2 * P + 12}" height="16" rx="2"/>` +
+        `<rect class="bb-swt" x="-2" y="-15" width="${2 * P + 4}" height="8" rx="1.5"/>` +
+        `<g class="bb-knob${p.v ? ' on' : ''}" transform="translate(${p.v ? P + 1 : -1} 0)"><rect x="0" y="-17" width="${P + 1}" height="12" rx="1.5"/><path d="M4.5 -14v6M7.5 -14v6M10.5 -14v6"/></g>` +
+        `<text class="bb-swst${p.v ? ' on' : ''}" x="${P}" y="-23" text-anchor="middle">${p.v ? 'ON' : 'OFF'}</text>`;
     default:
       // 實驗室電源供應器：原點 = 紅色＋接線柱，黑色－在右邊一格
       return `<rect class="bb-psu" x="-74" y="-120" width="150" height="132" rx="3"/><rect class="bb-psu2" x="-74" y="-30" width="150" height="42" rx="0"/>
@@ -94,8 +95,8 @@ function partArt(p: Part): string {
 /** 零件外框（世界座標，未旋轉）：用來決定「符合畫面」的範圍 */
 function partBox(p: Part): { x0: number; y0: number; x1: number; y1: number } {
   if (p.type === 'BAT') return { x0: -78, y0: -124, x1: 80, y1: 16 };
-  if (p.type === 'LED') return { x0: -6, y0: -48, x1: P + 6, y1: 4 };
-  if (p.type === 'SW') return { x0: -10, y0: -54, x1: 2 * P + 10, y1: 4 };
+  if (p.type === 'LED') return { x0: -8, y0: -72, x1: P + 8, y1: 4 };
+  if (p.type === 'SW') return { x0: -10, y0: -40, x1: 2 * P + 10, y1: 4 };
   return { x0: -10, y0: -18, x1: 8 * P, y1: GAP + 6 };
 }
 
@@ -276,7 +277,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     let s = '';
     for (const p of b.parts) {
       const cls = `bb-part t-${isIC(p.type) ? 'ic' : p.type}${sel?.k === 'part' && sel.id === p.id ? ' sel' : ''}${freshPart === p.id ? ' bb-in' : ''}`;
-      const lab = p.label ? `<text class="bb-lab2" transform="rotate(${-p.rot})" x="${p.type === 'SW' ? P : p.type === 'LED' ? P / 2 : 0}" y="${p.type === 'LED' ? -45 : p.type === 'SW' ? -46 : -20}" text-anchor="middle">${p.label}</text>` : '';
+      const lab = p.label ? `<text class="bb-lab2" transform="rotate(${-p.rot})" x="${p.type === 'SW' ? P : p.type === 'LED' ? P / 2 : 0}" y="${p.type === 'LED' ? -60 : p.type === 'SW' ? -33 : -20}" text-anchor="middle">${p.label}</text>` : '';
       const pins = pinDefs(p.type).map((_, n) => `<circle class="bb-pin" data-pin="${p.id}:${n}" cx="${pinDefs(p.type)[n].dx}" cy="${pinDefs(p.type)[n].dy}" r="2.4"/>`).join('');
       // 電阻、LED 的腳：插進孔顯示深色方塊（看得出有對到格子），在板上卻沒插進孔顯示紅圈
       let ends = '';

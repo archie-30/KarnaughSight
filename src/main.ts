@@ -120,8 +120,27 @@ let lastSig = '';
 let lastN = 0;
 let circTimer = 0;
 let pendingAnim = false; // 範例切換：整張圖與真值表重新彈出
-let gateOpen = false; // 邏輯閘圖示說明是否展開
-let procOpen = false; // 「化簡過程」是否展開
+let procHtml = ''; // 目前的化簡過程內容（按「化簡過程」時在彈窗裡顯示）
+
+/** 彈窗：淡入＋0.96 放大進場，Esc、點背景或右上 × 關閉 */
+function openModal(title: string, html: string, bodyClass = '') {
+  let dlg = document.querySelector<HTMLDialogElement>('#modal');
+  if (!dlg) {
+    dlg = document.createElement('dialog');
+    dlg.id = 'modal';
+    dlg.className = 'modal';
+    document.body.appendChild(dlg);
+    const d = dlg;
+    const close = () => { d.classList.remove('in'); window.setTimeout(() => d.close(), reduced() ? 0 : 180); };
+    d.addEventListener('click', (e) => { if (e.target === d || (e.target as Element).closest('.modal-x')) close(); });
+    d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  }
+  dlg.innerHTML = `<div class="modal-card"><div class="modal-head"><h2>${title}</h2><button class="icon-btn modal-x" aria-label="關閉">${ICON_CLEAR}</button></div><div class="modal-body ${bodyClass}">${html}</div></div>`;
+  dlg.showModal();
+  void dlg.offsetWidth;
+  dlg.classList.add('in');
+  return dlg;
+}
 const CIRC_DELAY = 500; // 卡諾圖靜止多久後才更新電路圖（毫秒）
 
 /** 同一批 DOM 更新：被更新區塊的高度以彈簧動畫過渡；下方區塊因版面流動自然跟著位移，不另外做 FLIP（否則會重複位移而閃一下） */
@@ -193,21 +212,6 @@ function goHist(d: number) {
   pendingAnim = false;
   restoring = false;
   syncHistBtns();
-}
-
-/** 展開／收合：高度、透明度與位移同步過渡（開與關都有動畫） */
-function expand(el: HTMLElement, open: boolean) {
-  el.getAnimations().forEach((a) => a.cancel());
-  if (reduced()) { el.hidden = !open; return; }
-  if (open) el.hidden = false;
-  const h = el.offsetHeight;
-  const shut = { height: '0px', opacity: 0, transform: 'translateY(-10px)' };
-  const full = { height: `${h}px`, opacity: 1, transform: 'none' };
-  el.style.overflow = 'hidden';
-  el.animate(open ? [shut, full] : [full, shut], { duration: DUR_SMOOTH, easing: EASE_SMOOTH }).finished.then(
-    () => { el.style.overflow = ''; if (!open) el.hidden = true; },
-    () => { el.style.overflow = ''; },
-  );
 }
 
 function renderAll(focus?: { sel: string; m: string }) {
@@ -312,9 +316,9 @@ function renderAll(focus?: { sel: string; m: string }) {
       </div>
       <div class="result" aria-live="polite"><span class="fx">F =</span> <span class="expr${resChanged ? ' flash' : ''}">${simplifiedHtml}</span></div>
       <div class="proc">
-        <button class="proc-toggle" aria-expanded="${procOpen}" aria-controls="proc-body">${ICON_CHEV}<span>化簡過程</span></button>
-        <div class="proc-body" id="proc-body" ${procOpen ? '' : 'hidden'}>${renderProcess(vars, values, `<span class="expr">${simplifiedHtml}</span>`)}</div>
+        <button class="proc-toggle" aria-haspopup="dialog">${ICON_CHEV}<span>化簡過程</span></button>
       </div>`;
+    procHtml = renderProcess(vars, values, `<span class="expr">${simplifiedHtml}</span>`);
   };
   if (lastN) batch([mapId, '#p-tt', '#p-res'], apply); else apply();
 
@@ -325,8 +329,7 @@ function renderAll(focus?: { sel: string; m: string }) {
     lastSig = sig;
     const draw = () => {
       $('#p-circ').innerHTML = `
-        <div class="card-head">${H('邏輯閘電路')}<div class="actions">${basis}<button class="icon-btn" id="gate-help" aria-expanded="${gateOpen}" aria-controls="gate-body" title="邏輯閘圖示說明" aria-label="邏輯閘圖示說明">${ICON_INFO}</button></div></div>
-        <div class="gate-body" id="gate-body" ${gateOpen ? '' : 'hidden'}>${renderGateLegend()}</div>
+        <div class="card-head">${H('邏輯閘電路')}<div class="actions">${basis}<button class="icon-btn" id="gate-help" aria-haspopup="dialog" title="邏輯閘圖示說明" aria-label="邏輯閘圖示說明">${ICON_INFO}</button></div></div>
         <div class="circuit-wrap ${play ? 'play' : ''}">${renderCircuit(res.cover, vars, isConst)}</div>`;
     };
     if (lastN) batch(['#p-circ'], draw); else draw();
@@ -391,28 +394,17 @@ function bind() {
   $('#apply-expr').addEventListener('click', commitExpr);
   $('#expr').addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') { e.preventDefault(); commitExpr(); } });
   $('#p-res').addEventListener('click', (e) => {
-    const t = (e.target as Element).closest<HTMLElement>('.proc-toggle');
-    if (!t) return;
-    batch(['#p-res'], () => {
-      procOpen = !procOpen;
-      t.setAttribute('aria-expanded', String(procOpen));
-      const pb = $('#proc-body');
-      pb.classList.remove('show');
-      pb.hidden = !procOpen;
-      if (procOpen) {
-        // 內容一行一行依序出現
-        pb.querySelectorAll<HTMLElement>('.step-no, h3, .eq, .round-t, .lead-p, .result, p').forEach((el, i) => el.style.setProperty('--k', String(Math.min(i, 24))));
-        void pb.offsetWidth;
-        pb.classList.add('show');
-      }
-    });
+    if (!(e.target as Element).closest('.proc-toggle')) return;
+    const dlg = openModal('化簡過程', procHtml, 'proc-body');
+    // 內容一行一行依序出現
+    const pb = dlg.querySelector<HTMLElement>('.proc-body')!;
+    pb.querySelectorAll<HTMLElement>('.step-no, h3, .eq, .round-t, .lead-p, .result, p').forEach((el, i) => el.style.setProperty('--k', String(Math.min(i, 24))));
+    void pb.offsetWidth;
+    pb.classList.add('show');
   });
   $('#p-circ').addEventListener('click', (e) => {
-    const t = (e.target as Element).closest<HTMLElement>('#gate-help');
-    if (!t) return;
-    gateOpen = !gateOpen;
-    t.setAttribute('aria-expanded', String(gateOpen));
-    expand($('#gate-body'), gateOpen);
+    if (!(e.target as Element).closest('#gate-help')) return;
+    openModal('邏輯閘圖示說明', renderGateLegend(), 'gate-body');
   });
   $('#clear').addEventListener('click', () => {
     state.expr = '';
