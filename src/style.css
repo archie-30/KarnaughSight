@@ -277,3 +277,21 @@ body.is-dragging .col { min-height: 120px; }
 .round + .round { margin-top: 10px; }
 .round-t, .lead-p { color: var(--text-2); font-size: 12px; margin: 8px 0 2px; }
 .result.small { font-size: 18px; padding: 8px 12px; margin-top: 8px; }
+
+/* 邏輯閘圖示說明 */
+.gate-body[hidden] { display: none; }
+.gate-body { margin-bottom: 12px; }
+.gate-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.gate-card { border: 1px solid var(--stroke, rgba(0,0,0,.09)); border-radius: 8px; padding: 8px 10px; display: grid; gap: 4px; justify-items: start; }
+.gate-card.used { background: var(--accent-soft); }
+.gate-sym svg { display: block; stroke: var(--text); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.gate-name { font-size: 13px; }
+.gate-name span { color: var(--text-3); font-size: 12px; margin-left: 2px; }
+.gate-expr { font: 13px var(--mono); }
+.gt { border-collapse: collapse; font: 12px var(--mono); }
+.gt th, .gt td { padding: 1px 8px; text-align: center; }
+.gt th { color: var(--text-2); font-weight: 600; border-bottom: 1px solid rgba(0,0,0,.1); }
+.gt td.f { font-weight: 700; color: var(--accent); }
+.gate-note { margin: 8px 0 0; font-size: 12px; color: var(--text-2); }
+.err { font-size: 12px; min-height: 0; margin: 4px 0 0; }
+.err:empty { display: none; }
