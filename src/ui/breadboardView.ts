@@ -1,5 +1,5 @@
 import {
-  ALL_HOLES, BX, COLS, GAP, P, WORLD_H, isRailCol, derive, holeName, holePos, insertedHoles, insertion, isIC, pinDefs, pinPos, railHole, simulate, stripHole,
+  ALL_HOLES, BX, COLS, GAP, P, WORLD_H, isRailCol, derive, holePos, insertedHoles, insertion, isIC, pinDefs, pinPos, railHole, simulate, stripHole,
   type BWire, type Board, type End, type Hole, type LedState, type Part, type PartType,
 } from '../logic/breadboard';
 import { coverToString, minimize } from '../logic/qm';
@@ -10,7 +10,6 @@ export interface BbHooks {
   reduced: () => boolean;
 }
 
-const NS = 'http://www.w3.org/2000/svg';
 // Tinkercad 跳線色票（黑、紅、橘、黃、綠、青、藍、紫、粉、棕、灰、白）
 const WIRE_COLORS = ['#3C4043', '#E72324', '#FD8002', '#FAE005', '#45B44D', '#75CDDB', '#009CE5', '#7E3C96', '#D72A86', '#A77C51', '#979FA2', '#FFFFFF'];
 const LED_COLORS = ['#e5484d', '#2e9e5b', '#e0a100', '#2f81d8'];
@@ -34,11 +33,6 @@ const ITEMS: Item[] = [
   { type: 'BAT', name: '電源供應器', sub: '5.00 V，紅＋ 黑－', cat: '電源', kw: 'power supply battery 電源 電池' },
 ];
 
-const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}) => {
-  const e = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
-  return e;
-};
 
 // 電阻色環（兩位有效數字 + 倍率 + 金）
 const BAND = ['#1a1a1a', '#7a4a21', '#d33', '#e8802a', '#e8c92a', '#2e9e5b', '#2f6fd8', '#8a4fd0', '#888', '#fff'];
@@ -53,18 +47,20 @@ const icName = (t: string) => `74HC${t.slice(2)}`;
 function partArt(p: Part): string {
   const t = p.type;
   if (isIC(t)) {
+    // 扁平黑色本體＋上下兩排淺灰接腳（照 Tinkercad 範本比例）
     let s = '';
-    for (let i = 0; i < 7; i++) s += `<rect class="bb-leg" x="${i * P - 1.6}" y="-1.5" width="3.2" height="7"/><rect class="bb-leg" x="${i * P - 1.6}" y="${GAP - 5.5}" width="3.2" height="7"/>`;
-    s += `<rect class="bb-icb" x="-5" y="4.5" width="${6 * P + 10}" height="${GAP - 9}" rx="1.5"/><path class="bb-notch" d="M-5 ${GAP / 2 - 4.5}a4.5 4.5 0 0 1 0 9z"/><circle class="bb-dot" cx="1.5" cy="${GAP - 9}" r="1.7"/>`;
-    s += `<text class="bb-ict" x="${3 * P + 2}" y="${GAP / 2 + 3.2}" text-anchor="middle">${icName(t)}</text>`;
+    for (let i = 0; i < 7; i++) s += `<rect class="bb-leg" x="${i * P - 2.4}" y="-2.5" width="4.8" height="9"/><rect class="bb-leg" x="${i * P - 2.4}" y="${GAP - 6.5}" width="4.8" height="9"/>`;
+    s += `<rect class="bb-icb" x="-9" y="5.5" width="${6 * P + 18}" height="${GAP - 11}" rx="1.2"/><path class="bb-notch" d="M-9 ${GAP / 2 - 5}a5 5 0 0 1 0 10z"/><circle class="bb-dot" cx="-3.5" cy="${GAP - 10.5}" r="2"/>`;
+    s += `<text class="bb-ict" x="${3 * P + 1}" y="${GAP / 2 + 3.6}" text-anchor="middle">${icName(t)}</text>`;
     return s;
   }
   switch (t) {
     case 'DIP': {
-      let s = `<rect class="bb-dipb" x="-6" y="3" width="${3 * P + 12}" height="${GAP - 6}" rx="1"/><text class="bb-dipt" x="-3.5" y="11.5">ON</text>`;
+      // 藍色 4 位 DIP：上排腳在＋軌、下排腳在 i 排，本體蓋住兩排腳
+      let s = `<rect class="bb-dipb" x="-8.5" y="-8" width="${3 * P + 17}" height="${GAP + 15}" rx="1"/><text class="bb-dipt" x="-6" y="1">ON</text>`;
       for (let k = 0; k < 4; k++) {
         const on = ((p.bits ?? 0) >> k) & 1;
-        s += `<rect class="bb-slot" x="${k * P - 3}" y="14" width="6" height="13"/><rect class="bb-slide" data-k="${k}" x="${k * P - 3}" y="${on ? 14 : 21}" width="6" height="6"/><text class="bb-dipn" x="${k * P}" y="${GAP - 6}" text-anchor="middle">${k + 1}</text>`;
+        s += `<rect class="bb-slot" x="${k * P - 3.8}" y="6" width="7.6" height="24"/><rect class="bb-slide" data-k="${k}" x="${k * P - 3.8}" y="${on ? 6 : 19}" width="7.6" height="11"/><text class="bb-dipn" x="${k * P}" y="${GAP + 3}" text-anchor="middle">${k + 1}</text>`;
       }
       return s;
     }
@@ -111,7 +107,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     <div class="bb-stage">
       <div class="bb-canvas card" id="bb-canvas">
         <svg id="bb-svg" class="bb-svg" role="application" aria-label="麵包板工作平面">
-          <g id="bb-world"><g id="bb-static"></g><g id="bb-parts"></g><g id="bb-wires"></g><g id="bb-over"><circle id="bb-ring" class="bb-ring" r="6"/></g></g>
+          <g id="bb-world"><g id="bb-static"></g><g id="bb-parts"></g><g id="bb-wires"></g><g id="bb-over"><g id="bb-guide"></g><g id="bb-tmpg"></g><g id="bb-hov"></g></g></g>
         </svg>
         <div class="bb-float">
           <button class="bb-pill" id="bb-run" aria-pressed="false"><svg class="bb-play" viewBox="0 0 16 16" width="15" height="15"><path id="bb-run-ic" d="M4 2.2v11.6L13.6 8z"/></svg><span id="bb-run-t">模擬</span></button>
@@ -137,7 +133,6 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   </div>`;
   const $ = <T extends Element>(s: string) => root.querySelector(s) as T;
   const svg = $<SVGSVGElement>('#bb-svg'), world = $<SVGGElement>('#bb-world'), gParts = $<SVGGElement>('#bb-parts'), gWires = $<SVGGElement>('#bb-wires');
-  const gOver = $<SVGGElement>('#bb-over'), ring = $<SVGCircleElement>('#bb-ring');
   const canvas = $<HTMLElement>('#bb-canvas'), tip = $<HTMLElement>('#bb-tip'), selBar = $<HTMLElement>('#bb-sel'), msg = $<HTMLElement>('#bb-msg');
   const reduced = hooks.reduced;
 
@@ -181,7 +176,9 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
         x0 = Math.min(x0, x - 8); x1 = Math.max(x1, x + 8); y0 = Math.min(y0, y - 8); y1 = Math.max(y1, y + 8);
       }
     }
-    const k = Math.min((r.width * 0.9) / (x1 - x0), (r.height * 0.86) / (y1 - y0));
+    // 麵包板約佔畫面 70% 寬，但所有零件都要放得下
+    const boardW = (COLS - 1) * P + 56;
+    const k = Math.min((r.width * 0.7) / boardW, (r.width * 0.96) / (x1 - x0), (r.height * 0.88) / (y1 - y0));
     return { k, x: (r.width - (x1 - x0) * k) / 2 - x0 * k, y: (r.height - (y1 - y0) * k) / 2 - y0 * k };
   }
   function fit() {
@@ -230,7 +227,19 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   };
   // 跳線：貼平在板上的直線段；有折點時走折線（例如先往下再往右）
   const defaultMid = (a: { x: number; y: number }, c: { x: number; y: number }) => ({ x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 });
-  const wireD = (w: BWire, a = endPos(w.a), c = endPos(w.b)) => `M${a.x} ${a.y}${(w.pts ?? []).map((q) => `L${q.x} ${q.y}`).join('')}L${c.x} ${c.y}`;
+  /** 折線，轉角是小圓角 */
+  const roundPath = (pts: { x: number; y: number }[], r: number) => {
+    let d = `M${pts[0].x} ${pts[0].y}`;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1], p1 = pts[i], p2 = pts[i + 1];
+      const l1 = Math.hypot(p1.x - p0.x, p1.y - p0.y), l2 = Math.hypot(p2.x - p1.x, p2.y - p1.y), rr = Math.min(r, l1 / 2, l2 / 2);
+      if (rr < 0.5) { d += `L${p1.x} ${p1.y}`; continue; }
+      d += `L${p1.x + ((p0.x - p1.x) * rr) / l1} ${p1.y + ((p0.y - p1.y) * rr) / l1}Q${p1.x} ${p1.y} ${p1.x + ((p2.x - p1.x) * rr) / l2} ${p1.y + ((p2.y - p1.y) * rr) / l2}`;
+    }
+    const L = pts[pts.length - 1];
+    return `${d}L${L.x} ${L.y}`;
+  };
+  const wireD = (w: BWire, a = endPos(w.a), c = endPos(w.b)) => roundPath([a, ...(w.pts ?? []), c], w.thick ? 7 : 3);
   const wireMid = (w: BWire, a: { x: number; y: number }, c: { x: number; y: number }) => (w.pts?.length ? w.pts[Math.floor((w.pts.length - 1) / 2)] : defaultMid(a, c));
 
   // ---- 渲染 ----
@@ -267,18 +276,22 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     $('#bb-msg').classList.toggle('err', !!t);
     if (t) { msg.textContent = t; msg.classList.add('on'); } else if (msg.classList.contains('err')) msg.classList.remove('on');
   };
+  /** 一條線的內容；選取時加淺色光暈與可拖曳的端點、折點 */
+  function wireInner(w: BWire, sl: boolean, a = endPos(w.a), c = endPos(w.b)): string {
+    const d = wireD(w, a, c);
+    let s = `${sl ? `<path class="bb-halo${w.thick ? ' thick' : ''}" d="${d}"/>` : ''}<path class="bb-whit" d="${d}"/><path class="bb-wire${w.thick ? ' thick' : ''}${freshWire === w.id ? ' bb-draw' : ''}" pathLength="1" d="${d}" style="stroke:${w.color}"/>`;
+    if (!w.thick && !sl) for (const q of [a, c]) s += `<rect class="bb-wend" x="${q.x - 2.2}" y="${q.y - 2.2}" width="4.4" height="4.4" rx="1" style="fill:${w.color}"/>`;
+    if (sl) {
+      (w.pts ?? []).forEach((q, i) => { s += `<circle class="bb-hd" data-hd="${i}" cx="${q.x}" cy="${q.y}" r="3" style="fill:${w.color}"/>`; });
+      s += `<circle class="bb-hd" data-hd="a" cx="${a.x}" cy="${a.y}" r="3.4" style="fill:${w.color}"/><circle class="bb-hd" data-hd="b" cx="${c.x}" cy="${c.y}" r="3.4" style="fill:${w.color}"/>`;
+    }
+    return s;
+  }
   function renderWires() {
     let s = '';
     for (const w of b.wires) {
-      const a = endPos(w.a), c = endPos(w.b), d = wireD(w, a, c);
       const sl = sel?.k === 'wire' && sel.id === w.id;
-      s += `<g class="bb-w${sl ? ' sel' : ''}" data-wire="${w.id}"><path class="bb-whit" d="${d}"/><path class="bb-wire${w.thick ? ' thick' : ''}${freshWire === w.id ? ' bb-draw' : ''}" pathLength="1" d="${d}" style="stroke:${w.color}"/>`;
-      if (!w.thick) for (const q of [a, c]) s += `<rect class="bb-wend" x="${q.x - 2.2}" y="${q.y - 2.2}" width="4.4" height="4.4" rx="1" style="fill:${w.color}"/>`;
-      if (sl) {
-        const m = wireMid(w, a, c);
-        s += `<circle class="bb-hd" data-hd="a" cx="${a.x}" cy="${a.y}" r="4.6"/><circle class="bb-hd" data-hd="b" cx="${c.x}" cy="${c.y}" r="4.6"/><circle class="bb-hd mid" data-hd="m" cx="${m.x}" cy="${m.y}" r="4"/>`;
-      }
-      s += '</g>';
+      s += `<g class="bb-w${sl ? ' sel' : ''}" data-wire="${w.id}">${wireInner(w, sl)}</g>`;
     }
     freshWire = -1;
     gWires.innerHTML = s;
@@ -308,8 +321,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     const was = selBar.dataset.key;
     const key = `${sel.k}${sel.id}`;
     selBar.innerHTML = html;
-    selBar.style.left = `${pos.x}px`;
-    selBar.style.top = `${pos.y}px`;
+    // 固定在工作區左上角，不再跟著零件跑、也不會蓋住線（第 3 階段換成頂端工具列＋檢查器）
+    void pos;
     selBar.dataset.key = key;
     if (was !== key) { selBar.classList.remove('in'); void selBar.offsetWidth; }
     selBar.classList.add('in');
@@ -383,43 +396,148 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   };
 
   // ---- 互動 ----
+  type Pt = { x: number; y: number };
+  type Hit = { end: End; q: Pt; hole: Hole | null; label: string | null };
   type Drag =
     | { k: 'pan'; sx: number; sy: number; vx: number; vy: number }
     | { k: 'part'; id: number; dx: number; dy: number; moved: boolean; fromPanel: boolean }
-    | { k: 'link'; a: End; x: number; y: number }
-    | { k: 'hd'; id: number; which: 'a' | 'b' | 'm'; x: number; y: number };
+    | { k: 'hd'; id: number; which: 'a' | 'b' | number; x: number; y: number }
+    | { k: 'seg'; id: number; sx: number; sy: number; w: Pt };
   let drag: Drag | null = null;
+  /** 拉線中：點起點後跟著游標走，空白處點一下加折點，點到孔或腳完成，Esc 取消 */
+  let wiring: { a: End; pts: Pt[]; cur: Pt; snap: Hit | null; held: boolean; sx: number; sy: number } | null = null;
+  const NEW_WIRE = '#45B44D';
+  const sameEnd = (x: End, y: End) => JSON.stringify(x) === JSON.stringify(y);
 
-  const holeAt = (x: number, y: number, max = 5.5, skipOcc = true) => nearestHoleLocal2(x, y, max, skipOcc ? occupied() : undefined);
   const nearestHoleLocal2 = (x: number, y: number, max: number, skip?: Set<Hole>) => {
     let best: Hole | null = null, bd = max * max;
     for (const h of ALL_HOLES) { if (skip?.has(h)) continue; const q = holePos(h), d = (q.x - x) ** 2 + (q.y - y) ** 2; if (d < bd) { bd = d; best = h; } }
     return best;
   };
-  /** 沒插在板上的零件腳（例如電池）可以直接接線 */
-  const freePinAt = (x: number, y: number): End | null => {
-    const ins = insertedHoles(b);
-    for (const p of b.parts) {
-      for (let n = 0; n < pinDefs(p.type).length; n++) { if (ins.get(p.id)?.[n]) continue; const q = pinPos(p, n); if ((q.x - x) ** 2 + (q.y - y) ** 2 < 36) return { p: p.id, n }; }
+  /** 接腳的名稱氣泡文字 */
+  const pinLabel = (p: Part, n: number): string => {
+    const nm = pinDefs(p.type)[n].name;
+    if (isIC(p.type)) {
+      const [num, fn] = nm.split(' · ');
+      const k = fn === 'VCC' ? '電源 VCC' : fn === 'GND' ? '接地 GND' : fn.endsWith('Y') ? `輸出 ${fn}` : `輸入 ${fn}`;
+      return `${k}（第 ${num} 腳）`;
     }
-    return null;
+    if (p.type === 'LED') return n === 0 ? '陰極（短腳）' : '陽極（長腳）';
+    if (p.type === 'BAT') return n === 0 ? '正極 +5V' : '負極 GND';
+    return nm;
   };
-  const endAt = (x: number, y: number): End | null => freePinAt(x, y) ?? ((h) => (h ? { h } : null))(holeAt(x, y));
+  /** 游標下的接腳或孔位：接腳優先，命中範圍比看到的大一圈 */
+  function hitAt(w: Pt, except?: End): Hit | null {
+    const ins = insertedHoles(b);
+    let best: Hit | null = null, bd = 6.5 ** 2;
+    for (const p of b.parts) for (let n = 0; n < pinDefs(p.type).length; n++) {
+      const q = pinPos(p, n), d = (q.x - w.x) ** 2 + (q.y - w.y) ** 2;
+      if (d < bd && !(except && sameEnd(except, { p: p.id, n }))) { bd = d; best = { end: { p: p.id, n }, q, hole: ins.get(p.id)?.[n] ?? null, label: pinLabel(p, n) }; }
+    }
+    if (best) return best;
+    const h = nearestHoleLocal2(w.x, w.y, 6.5, occupied());
+    if (h && !(except && sameEnd(except, { h }))) return { end: { h }, q: holePos(h), hole: h, label: null };
+    return null;
+  }
+  /** 同一排 5 孔，或整條電源軌 25 孔 */
+  const netHoles = (h: Hole): Hole[] => {
+    const m = /^s(\d)-(\d+)-\d$/.exec(h);
+    if (m) return [0, 1, 2, 3, 4].map((r) => stripHole(+m[1] as 0 | 1, +m[2], r));
+    const k = /^r(\d)/.exec(h)![1];
+    return ALL_HOLES.filter((x) => x.startsWith(`r${k}-`));
+  };
+  const gHov = $<SVGGElement>('#bb-hov'), gGuide = $<SVGGElement>('#bb-guide'), gTmp = $<SVGGElement>('#bb-tmpg');
+  function showHit(hit: Hit | null) {
+    let s = '';
+    if (hit?.hole) for (const o of netHoles(hit.hole)) if (o !== hit.hole) { const q = holePos(o); s += `<circle class="bb-hg" cx="${q.x}" cy="${q.y}" r="3.1"/>`; }
+    if (hit) s += `<rect class="bb-hr" x="${hit.q.x - 2.7}" y="${hit.q.y - 2.7}" width="5.4" height="5.4"/>`;
+    gHov.innerHTML = s;
+    if (hit?.label) tipShow(hit.label, hit.q); else tipHide();
+  }
+  function showGuide(q: Pt | null) {
+    if (!q) { gGuide.innerHTML = ''; return; }
+    const x0 = BX - 40, x1 = BX + (COLS - 1) * P + 40;
+    gGuide.innerHTML = `<path class="bb-guide" d="M${x0} ${q.y}H${x1}M${q.x} -2V${WORLD_H + 6}"/>`;
+  }
+  const clearOver = () => { gHov.innerHTML = ''; gGuide.innerHTML = ''; gTmp.innerHTML = ''; tipHide(); };
+  function drawWiring() {
+    if (!wiring) { gTmp.innerHTML = ''; return; }
+    const a = endPos(wiring.a);
+    gTmp.innerHTML = `<path class="bb-tmp" d="${roundPath([a, ...wiring.pts, wiring.cur], 3)}" style="stroke:${NEW_WIRE}"/>` +
+      wiring.pts.map((q) => `<circle class="bb-hd" cx="${q.x}" cy="${q.y}" r="2.6" style="fill:${NEW_WIRE}"/>`).join('') +
+      `<rect class="bb-hr" x="${a.x - 2.7}" y="${a.y - 2.7}" width="5.4" height="5.4"/>`;
+    showGuide(wiring.snap ? wiring.snap.q : null);
+    showHit(wiring.snap);
+  }
+  function startWire(hit: Hit, e: PointerEvent) {
+    wiring = { a: hit.end, pts: [], cur: hit.q, snap: null, held: true, sx: e.clientX, sy: e.clientY };
+    sel = null;
+    canvas.classList.add('wiring');
+    renderParts();
+    drawWiring();
+  }
+  function cancelWire() {
+    wiring = null;
+    canvas.classList.remove('wiring');
+    clearOver();
+  }
+  function finishWire(end: End) {
+    if (!wiring) return;
+    const wr: BWire = { id: nid++, a: wiring.a, b: end, color: NEW_WIRE, ...(wiring.pts.length ? { pts: wiring.pts } : {}) };
+    b.wires.push(wr);
+    freshWire = wr.id;
+    sel = { k: 'wire', id: wr.id };
+    cancelWire();
+    renderParts();
+    renderOut();
+  }
+  /** 折線上離 w 最近的點，與它所在的線段（0 = 起點到第一個折點） */
+  function nearestOnWire(wr: BWire, w: Pt): { q: Pt; i: number } {
+    const all = [endPos(wr.a), ...(wr.pts ?? []), endPos(wr.b)];
+    let best = { q: all[0], i: 0 }, bd = Infinity;
+    for (let i = 0; i < all.length - 1; i++) {
+      const a = all[i], c = all[i + 1], dx = c.x - a.x, dy = c.y - a.y, L = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((w.x - a.x) * dx + (w.y - a.y) * dy) / L));
+      const q = { x: a.x + dx * t, y: a.y + dy * t }, d = (q.x - w.x) ** 2 + (q.y - w.y) ** 2;
+      if (d < bd) { bd = d; best = { q, i }; }
+    }
+    return best;
+  }
+  const addBend = (wr: BWire, w: Pt): number => {
+    const { q, i } = nearestOnWire(wr, w);
+    wr.pts = [...(wr.pts ?? [])];
+    wr.pts.splice(i, 0, { x: q.x, y: q.y });
+    return i;
+  };
 
   svg.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
     const t = e.target as Element;
     const w = toWorld(e.clientX, e.clientY);
+    if (wiring) {
+      const hit = hitAt(w, wiring.a);
+      if (hit) finishWire(hit.end);
+      else { wiring.pts.push({ x: w.x, y: w.y }); wiring.held = true; wiring.sx = e.clientX; wiring.sy = e.clientY; drawWiring(); }
+      return;
+    }
     tipHide();
     const hd = t.closest<SVGElement>('[data-hd]');
     if (hd && sel?.k === 'wire') {
-      drag = { k: 'hd', id: sel.id, which: hd.dataset.hd as 'a' | 'b' | 'm', x: w.x, y: w.y };
+      const v = hd.dataset.hd!;
+      drag = { k: 'hd', id: sel.id, which: v === 'a' || v === 'b' ? v : +v, x: w.x, y: w.y };
       svg.setPointerCapture(e.pointerId);
       return;
     }
-    const fp = freePinAt(w.x, w.y);
-    if (fp) { drag = { k: 'link', a: fp, x: w.x, y: w.y }; svg.setPointerCapture(e.pointerId); sel = null; renderParts(); return; }
-    const wr = t.closest<SVGElement>('[data-wire]');
-    if (wr) { sel = { k: 'wire', id: +wr.dataset.wire! }; renderParts(); return; }
+    const wrEl = t.closest<SVGElement>('[data-wire]');
+    const hit = running ? null : hitAt(w);
+    if (hit && (!wrEl || hit.end && 'p' in hit.end)) { startWire(hit, e); return; }
+    if (wrEl) {
+      const id = +wrEl.dataset.wire!;
+      if (sel?.k === 'wire' && sel.id === id) { drag = { k: 'seg', id, sx: e.clientX, sy: e.clientY, w }; svg.setPointerCapture(e.pointerId); return; }
+      sel = { k: 'wire', id };
+      renderParts();
+      return;
+    }
     const pt = t.closest<SVGElement>('[data-part]');
     if (pt) {
       const p = partOf(+pt.dataset.part!);
@@ -429,16 +547,29 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       renderParts();
       return;
     }
-    const h = holeAt(w.x, w.y);
-    if (h) { drag = { k: 'link', a: { h }, x: w.x, y: w.y }; svg.setPointerCapture(e.pointerId); sel = null; renderParts(); return; }
     sel = null;
     renderParts();
     drag = { k: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
     svg.setPointerCapture(e.pointerId);
     canvas.classList.add('panning');
   });
+  svg.addEventListener('dblclick', (e) => {
+    if (wiring) return;
+    const wrEl = (e.target as Element).closest<SVGElement>('[data-wire]');
+    if (!wrEl) return;
+    const wr = b.wires.find((q) => q.id === +wrEl.dataset.wire!)!;
+    addBend(wr, toWorld(e.clientX, e.clientY));
+    sel = { k: 'wire', id: wr.id };
+    renderParts();
+  });
   svg.addEventListener('pointermove', (e) => {
     const w = toWorld(e.clientX, e.clientY);
+    if (wiring) {
+      wiring.snap = hitAt(w, wiring.a);
+      wiring.cur = wiring.snap ? wiring.snap.q : w;
+      drawWiring();
+      return;
+    }
     if (!drag) { hover(w, e); return; }
     if (drag.k === 'pan') { view.x = drag.vx + e.clientX - drag.sx; view.y = drag.vy + e.clientY - drag.sy; applyView(); renderSelBar(); }
     else if (drag.k === 'part') {
@@ -447,62 +578,53 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       const s = snapOrigin(p, w.x - drag.dx, w.y - drag.dy);
       p.x = s.x; p.y = s.y;
       renderParts();
-    } else if (drag.k === 'link') { drag.x = w.x; drag.y = w.y; drawLink(); const h = endAt(w.x, w.y); showRing(h ? endPos(h) : null); }
-    else if (drag.k === 'hd') {
+    } else if (drag.k === 'seg') {
+      if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) return;
+      const sd = drag;
+      const wr = b.wires.find((q) => q.id === sd.id)!;
+      const i = addBend(wr, sd.w);
+      drag = { k: 'hd', id: wr.id, which: i, x: w.x, y: w.y };
+      renderWires();
+    }
+    if (drag?.k === 'hd') {
       const d = drag;
       const wr = b.wires.find((q) => q.id === d.id)!;
-      if (d.which === 'm') wr.pts = [{ x: Math.round((w.x - BX) / (P / 2)) * (P / 2) + BX, y: Math.round(w.y / (P / 2)) * (P / 2) }];
-      else { const en = endAt(w.x, w.y); const target = en ? endPos(en) : w; showRing(en ? endPos(en) : null); d.x = target.x; d.y = target.y; }
+      if (typeof d.which === 'number') { wr.pts![d.which] = { x: w.x, y: w.y }; d.x = w.x; d.y = w.y; clearOver(); }
+      else {
+        const other = d.which === 'a' ? wr.b : wr.a;
+        const hit = hitAt(w, other);
+        const q = hit ? hit.q : w;
+        d.x = q.x; d.y = q.y;
+        showHit(hit); showGuide(hit ? hit.q : null);
+      }
       renderWiresLive(wr, d);
     }
   });
   function renderWiresLive(wr: BWire, d: Extract<Drag, { k: 'hd' }>) {
     const a = d.which === 'a' ? { x: d.x, y: d.y } : endPos(wr.a), c = d.which === 'b' ? { x: d.x, y: d.y } : endPos(wr.b);
-    const dd = wireD(wr, a, c);
     const g = gWires.querySelector(`[data-wire="${wr.id}"]`);
-    g?.querySelectorAll('path').forEach((p) => p.setAttribute('d', dd));
-    const ha = g?.querySelector('[data-hd="a"]'), hb = g?.querySelector('[data-hd="b"]'), hm = g?.querySelector('[data-hd="m"]');
-    ha?.setAttribute('cx', String(a.x)); ha?.setAttribute('cy', String(a.y));
-    hb?.setAttribute('cx', String(c.x)); hb?.setAttribute('cy', String(c.y));
-    const m = wireMid(wr, a, c);
-    hm?.setAttribute('cx', String(m.x)); hm?.setAttribute('cy', String(m.y));
-  }
-  function drawLink() {
-    gOver.querySelector('.bb-tmp')?.remove();
-    if (drag?.k !== 'link') return;
-    const a = endPos(drag.a);
-    const tmp = el('path', { class: 'bb-tmp', d: `M${a.x} ${a.y}L${drag.x} ${drag.y}` });
-    gOver.appendChild(tmp);
-  }
-  function showRing(q: { x: number; y: number } | null) {
-    if (!q) { ring.classList.remove('on'); return; }
-    ring.setAttribute('cx', String(q.x)); ring.setAttribute('cy', String(q.y));
-    ring.classList.add('on');
+    if (!g) return;
+    g.innerHTML = wireInner(wr, true, a, c);
   }
   svg.addEventListener('pointerup', (e) => {
     const w = toWorld(e.clientX, e.clientY);
+    if (wiring) {
+      // 也支援按住拖到終點放開
+      if (wiring.held && Math.hypot(e.clientX - wiring.sx, e.clientY - wiring.sy) > 6 && wiring.snap) finishWire(wiring.snap.end);
+      else if (wiring) wiring.held = false;
+      return;
+    }
     const d = drag;
     drag = null;
     canvas.classList.remove('panning');
-    gOver.querySelector('.bb-tmp')?.remove();
-    showRing(null);
     if (!d) return;
-    if (d.k === 'link') {
-      const en = endAt(w.x, w.y);
-      if (en && JSON.stringify(en) !== JSON.stringify(d.a)) {
-        const wr: BWire = { id: nid++, a: d.a, b: en, color: WIRE_COLORS[(b.wires.length * 3) % WIRE_COLORS.length] };
-        b.wires.push(wr);
-        freshWire = wr.id;
-        sel = { k: 'wire', id: wr.id };
-      }
-      renderParts();
-      renderOut();
-    } else if (d.k === 'hd') {
+    if (d.k === 'hd') {
       const wr = b.wires.find((q) => q.id === d.id)!;
-      if (d.which !== 'm') {
-        const en = endAt(w.x, w.y);
-        if (en) { if (d.which === 'a') wr.a = en; else wr.b = en; wr.pts = undefined; } else say('這裡沒有孔，跳線放回原位');
+      if (typeof d.which !== 'number') {
+        const hit = hitAt(w, d.which === 'a' ? wr.b : wr.a);
+        if (hit) { if (d.which === 'a') wr.a = hit.end; else wr.b = hit.end; } else say('這裡沒有孔，跳線放回原位');
       }
+      clearOver();
       renderParts();
       renderOut();
     } else if (d.k === 'part') {
@@ -510,7 +632,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       if (!d.moved && p.type === 'SW') { p.v = p.v ? 0 : 1; renderParts(); renderOut(); return; }
       if (!d.moved && p.type === 'DIP' && p.rot === 0) {
         const k = Math.round((w.x - p.x) / P);
-        if (k >= 0 && k < 4 && w.y > p.y + 10 && w.y < p.y + GAP - 8) { p.bits = (p.bits ?? 0) ^ (1 << k); renderParts(); renderOut(); return; }
+        if (k >= 0 && k < 4 && w.y > p.y + 6 && w.y < p.y + GAP - 6) { p.bits = (p.bits ?? 0) ^ (1 << k); renderParts(); renderOut(); return; }
       }
       if (d.fromPanel && !inCanvas(e)) {
         // 放在面板上：改放到畫面中央
@@ -525,36 +647,34 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   });
   const inCanvas = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
 
-  // 滑過腳位 / 孔位：高亮並顯示名稱
-  function hover(w: { x: number; y: number }, e: PointerEvent) {
-    const ins = insertedHoles(b);
-    let text = '', q: { x: number; y: number } | null = null;
-    for (const p of b.parts) {
-      for (let n = 0; n < pinDefs(p.type).length; n++) {
-        const pp = pinPos(p, n);
-        if ((pp.x - w.x) ** 2 + (pp.y - w.y) ** 2 < 25) { text = `${pinDefs(p.type)[n].name}`; q = pp; }
-      }
+  // 滑過：孔位紅方塊＋同排綠圈；接腳加名稱氣泡；選取中的線段出現白心圓點
+  function hover(w: Pt, e: PointerEvent) {
+    const t = e.target as Element;
+    if (sel?.k === 'wire' && t.closest(`[data-wire="${sel.id}"]`) && !t.closest('[data-hd]')) {
+      const { q } = nearestOnWire(b.wires.find((x) => x.id === sel!.id)!, w);
+      gHov.innerHTML = `<circle class="bb-segdot" cx="${q.x}" cy="${q.y}" r="2.8"/>`;
+      tipHide();
+      return;
     }
-    if (!q) {
-      const h = nearestHoleLocal(w.x, w.y, 5.5);
-      if (h && !Array.from(ins.values()).some((hs) => hs.includes(h))) { q = holePos(h); text = holeName(h); }
-    }
-    showRing(q);
-    if (q && text) tipShow(text, e);
-    else tipHide();
+    const hit = running ? null : hitAt(w);
+    if (t.closest('[data-wire]') && !(hit && 'p' in hit.end)) { gHov.innerHTML = ''; tipHide(); canvas.classList.remove('hot'); return; }
+    canvas.classList.toggle('hot', !!hit);
+    showHit(hit);
   }
-  function tipShow(text: string, e: PointerEvent) {
-    const cr = canvas.getBoundingClientRect();
+  function tipShow(text: string, q: Pt) {
+    const s = toScreen(q.x, q.y);
     tip.textContent = text;
-    tip.style.left = `${e.clientX - cr.left + 12}px`;
-    tip.style.top = `${e.clientY - cr.top + 14}px`;
+    tip.style.left = `${s.x}px`;
+    tip.style.top = `${s.y - 4}px`;
     tip.classList.add('on');
   }
   const tipHide = () => tip.classList.remove('on');
-  svg.addEventListener('pointerleave', () => { tipHide(); if (!drag) showRing(null); });
+  svg.addEventListener('pointerleave', () => { if (!drag && !wiring) { gHov.innerHTML = ''; tipHide(); } });
 
   addEventListener('keydown', (e) => {
     if (root.hidden || (e.target as Element).closest('input, textarea')) return;
+    if (e.key === 'Escape' && wiring) { e.preventDefault(); cancelWire(); return; }
+    if (wiring) return;
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); removeSel(); }
     else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey) rotateSel();
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); dupSel(); }
@@ -695,7 +815,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     const C = (n: number) => n - 1; // 板上印的欄號（1 起算）→ 程式欄號
     mk('DIP', railHole(1, C(1)), { bits: 0 });
     for (const [t, c0] of [['7404', 5], ['7408', 13], ['7432', 21]] as const) mk(t, stripHole(0, C(c0), 4));
-    const psu = mk('BAT', { x: BX - 150, y: 200 });
+    const psu = mk('BAT', { x: BX - 125, y: 200 });
     const led = mk('LED', { x: BX + C(24) * P, y: -35 }, { label: 'F', color: LED_COLORS[0] });
     mk('RES', { x: BX + C(25) * P, y: -35 }, { ohms: 220, rot: 90 }); // 上端碰 LED 陰極、下端插上方 − 軌
     const W = (x: End, y: End, color: string, extra: Partial<BWire> = {}) => b.wires.push({ id: nid++, a: x, b: y, color, ...extra });
