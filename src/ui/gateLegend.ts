@@ -38,6 +38,6 @@ function table(g: G): string {
 
 export function renderGateLegend(): string {
   return `<div class="gate-grid">${GATES.map(
-    (g) => `<div class="gate-card${g.used ? ' used' : ''}"><div class="gate-sym">${symbol(g)}</div><div class="gate-name"><b>${g.name}</b> <span>${g.en}</span></div><div class="gate-expr">F = ${g.expr}</div>${table(g)}</div>`
+    (g, i) => `<div class="gate-card${g.used ? ' used' : ''}" style="--k:${i}"><div class="gate-sym">${symbol(g)}</div><div class="gate-name"><b>${g.name}</b> <span>${g.en}</span></div><div class="gate-expr">F = ${g.expr}</div>${table(g)}</div>`
   ).join('')}</div><p class="gate-note">有色底的是本電路會用到的閘。</p>`;
 }

@@ -311,7 +311,10 @@ function bind() {
     batch(['#p-circ'], () => {
       gateOpen = !gateOpen;
       t.setAttribute('aria-expanded', String(gateOpen));
-      $('#gate-body').hidden = !gateOpen;
+      const gb = $('#gate-body');
+      gb.classList.remove('show');
+      gb.hidden = !gateOpen;
+      if (gateOpen) { void gb.offsetWidth; gb.classList.add('show'); } // 卡片逐張彈出
     });
   });
   $('#clear').addEventListener('click', () => {

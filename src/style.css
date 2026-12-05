@@ -300,3 +300,6 @@ body.is-dragging .col { min-height: 120px; }
 .gate-note { margin: 8px 0 0; font-size: 12px; color: var(--text-2); }
 .err { font-size: 12px; min-height: 0; margin: 4px 0 0; }
 .err:empty { display: none; }
+.gate-body.show .gate-card { animation: cell-in 480ms var(--spring-bounce) both; animation-delay: calc(var(--k) * 45ms); }
+.gate-body.show .gate-note { animation: fade 300ms var(--ease-decel) 400ms both; }
+@media (prefers-reduced-motion: reduce) { .gate-body.show .gate-card, .gate-body.show .gate-note { animation: none; } }
