@@ -262,4 +262,4 @@ applyExpr();
 bind();
 renderAll();
 document.body.classList.add('intro');
-setTimeout(() => document.body.classList.remove('intro'), 700);
+setTimeout(() => document.body.classList.remove('intro'), 1100);
