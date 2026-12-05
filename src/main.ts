@@ -5,7 +5,7 @@ import { renderKmap, GROUP_COLORS } from './ui/kmapView';
 import { renderCircuit } from './ui/circuitView';
 import { renderGateLegend } from './ui/gateLegend';
 import { renderProcess } from './ui/processView';
-import { initWorkspace } from './ui/workspace';
+import { initBreadboard } from './ui/breadboardView';
 import { rollText } from './ui/rollText';
 import { layoutFor } from './logic/kmap';
 import { applyLayout, DUR_SMOOTH, EASE_SMOOTH, initDrag, loadLayout, reduced } from './ui/dragLayout';
@@ -70,7 +70,7 @@ function shell() {
   <div class="body">
     <nav class="nav" aria-label="功能">
       <button class="nav-item active" id="nav-main" aria-current="page"><span class="nav-ic">▦</span>化簡與電路</button>
-      <button class="nav-item" id="nav-wire" title="手動接線：自己放閘、拉線，反推真值表"><span class="nav-ic">⌁</span>接線工作區</button>
+      <button class="nav-item" id="nav-wire" title="麵包板接線：放 IC、拉跳線，反推真值表"><span class="nav-ic">⌁</span>接線工作區</button>
       <button class="nav-item" disabled title="階段 5：本地 AI 讀圖"><span class="nav-ic">◎</span>電路圖辨識<small>即將推出</small></button>
     </nav>
     <main class="main">
@@ -504,9 +504,10 @@ shell();
     $('#reset-layout').hidden = i === 1;
     if (i === 0) syncSeg(state.vars.length, true);
   };
-  const ws = initWorkspace($('#view-wire'), {
+  const ws = initBreadboard($('#view-wire'), {
+    reduced,
     getMain: () => ({ vars: state.vars, values: state.values }),
-    sendExpr: (expr) => {
+    sendExpr: (expr: string) => {
       state.expr = expr;
       $<HTMLInputElement>('#expr').value = expr;
       applyExpr();
