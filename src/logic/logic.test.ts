@@ -65,3 +65,22 @@ describe('kmap layout', () => {
     }
   });
 });
+
+import { explain } from './qm';
+describe('化簡過程', () => {
+  it('AB+A\'C+BC：BC 是質含項但不是必要，也不被選用', () => {
+    const { vars, values } = toTruthTable("AB+A'C+BC");
+    const t = explain(values, vars.length);
+    expect(t.on).toEqual([1, 3, 6, 7]);
+    expect(t.primes.length).toBe(3);
+    expect(t.primes.filter((p) => p.essential).length).toBe(2);
+    expect(t.primes.filter((p) => p.chosen).length).toBe(2);
+    expect(t.rounds[0].length).toBe(4);
+  });
+  it('任意項只參與合併，不出現在質含項表的欄', () => {
+    const values = [0, 1, 0, 1, 0, 2, 0, 2];
+    const t = explain(values, 3);
+    expect(t.columns).toEqual([1, 3]);
+    expect(t.dc).toEqual([5, 7]);
+  });
+});
