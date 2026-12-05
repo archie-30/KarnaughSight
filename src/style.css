@@ -108,7 +108,7 @@ input[aria-invalid] { border-bottom-color: var(--err); }
 .seg button:hover { color: var(--text); }
 .seg button.on { color: var(--text); font-weight: 600; }
 .map-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-.map-tools .btn { margin-left: auto; }
+.map-tools #clear-map { margin-left: auto; }
 .legend { min-height: 0; margin-bottom: 8px; }
 .kmap-wrap.swap .cell { animation: cell-in 260ms var(--spring-bounce) both; animation-delay: calc(var(--k) * 8ms); transform-box: fill-box; transform-origin: center; }
 .kmap-wrap.swap-new .cell.new { animation: cell-in 260ms var(--spring-bounce) both; animation-delay: calc(var(--k) * 8ms); transform-box: fill-box; transform-origin: center; }

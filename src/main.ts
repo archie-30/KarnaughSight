@@ -99,6 +99,7 @@ function shell() {
               </div>
               <span id="seg-hint" class="seg-hint" aria-live="polite"></span>
               <button id="clear-map" class="btn subtle" title="把所有格子清成 0">全部清 0</button>
+              <button id="fill-map" class="btn subtle" title="把所有格子設成 1">全部設 1</button>
             </div>
             <div class="legend" id="legend"></div>
             <div id="kmap-body"></div>
@@ -457,12 +458,14 @@ function bind() {
     if (k === 'z') { e.preventDefault(); goHist(e.shiftKey ? 1 : -1); }
     else if (k === 'y') { e.preventDefault(); goHist(1); }
   });
-  $('#clear-map').addEventListener('click', () => {
-    state.values = state.values.map(() => 0);
+  const setAll = (v: number) => () => {
+    state.values = state.values.map(() => v);
     state.source = 'map';
     state.error = '';
     renderAll();
-  });
+  };
+  $('#clear-map').addEventListener('click', setAll(0));
+  $('#fill-map').addEventListener('click', setAll(1));
   addEventListener('resize', () => syncSeg(state.vars.length, true));
   document.fonts?.ready.then(() => syncSeg(state.vars.length, true));
   const hit = (e: Event) => {
