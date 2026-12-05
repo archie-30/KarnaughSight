@@ -1,8 +1,9 @@
 import {
-  ALL_HOLES, BX, COLS, GAP, P, WORLD_H, isRailCol, derive, holePos, IC_INFO, insertedHoles, insertion, isIC, pinDefs, pinPos, railHole, simulate, stripHole,
+  ALL_HOLES, BX, COLS, GAP, setCols, P, WORLD_H, isRailCol, derive, holePos, IC_INFO, insertedHoles, insertion, isIC, pinDefs, pinPos, railHole, simulate, stripHole,
   type BWire, type Board, type End, type Hole, type LedState, type Part, type PartType,
 } from '../logic/breadboard';
 import { coverToString, minimize } from '../logic/qm';
+import { autoBuild, type Lit } from '../logic/autoWire';
 
 export interface BbHooks {
   getMain: () => { vars: string[]; values: number[] };
@@ -108,6 +109,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   let sel: Sel = null;
   let running = false;
   let freshPart = -1, freshWire = -1;
+  /** 一鍵放上時的分段動畫：零件／跳線 id → 延遲（毫秒）。只用在下一次重繪 */
+  let stageP = new Map<number, number>(), stageW = new Map<number, number>();
   const view = { x: 0, y: 0, k: 1 };
   let fitted = false;
 
@@ -155,13 +158,13 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   const canvas = $<HTMLElement>('#bb-canvas'), tip = $<HTMLElement>('#bb-tip'), insp = $<HTMLElement>('#bb-insp'), msg = $<HTMLElement>('#bb-msg');
   const reduced = hooks.reduced;
 
-  // ---- 靜態：麵包板 ----
-  (() => {
+  // ---- 靜態：麵包板（欄數會隨「放到麵包板」變寬，所以做成函式） ----
+  function drawStatic() {
     const L = BX - 22, Rr = BX + (COLS - 1) * P + 22;
     let s = `<rect class="bb-board" x="${L - 6}" y="5" width="${Rr - L + 12}" height="${WORLD_H - 3}"/>`;
     s += `<rect class="bb-groove" x="${L - 6}" y="131" width="${Rr - L + 12}" height="18"/>`;
     // 電源軌：每排 25 孔（5 孔一組），外側是 −（黑線）、內側是 ＋（紅線）；上下兩組各自獨立
-    const rx0 = BX - 8, rx1 = BX + 28 * P + 8;
+    const rx0 = BX - 8, rx1 = BX + (COLS - 2) * P + 8;
     for (const [y, c] of [[14, 'k'], [42, 'r'], [238, 'k'], [266, 'r']] as const) s += `<rect class="bb-line ${c}" x="${rx0}" y="${y - 0.6}" width="${rx1 - rx0}" height="1.2"/>`;
     for (const [t, y, c] of [['−', 21, 'k'], ['+', 35, 'r'], ['−', 245, 'k'], ['+', 259, 'r']] as const)
       for (const x of [L + 4, Rr - 4]) s += `<text class="bb-sign ${c}" x="${x}" y="${y + 3}" text-anchor="middle">${t}</text>`;
@@ -172,7 +175,10 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     void isRailCol;
     for (const h of ALL_HOLES) { const q = holePos(h); s += `<circle class="bb-hole" cx="${q.x}" cy="${q.y}" r="1.75"/>`; }
     $<SVGGElement>('#bb-static').innerHTML = s;
-  })();
+  }
+  drawStatic();
+  /** 換板寬（同時重畫板子）；寬度沒變就不動 */
+  const useCols = (n: number) => { if (n !== COLS) { setCols(n); drawStatic(); } };
 
   // ---- 座標 ----
   const applyView = () => world.setAttribute('transform', `translate(${view.x} ${view.y}) scale(${view.k})`);
@@ -275,7 +281,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     const insMap = insertedHoles(b);
     let s = '';
     for (const p of b.parts) {
-      const cls = `bb-part t-${isIC(p.type) ? 'ic' : p.type}${sel?.k === 'part' && sel.id === p.id ? ' sel' : ''}${freshPart === p.id ? ' bb-in' : ''}`;
+      const cls = `bb-part t-${isIC(p.type) ? 'ic' : p.type}${sel?.k === 'part' && sel.id === p.id ? ' sel' : ''}${freshPart === p.id ? ' bb-in' : ''}${stageP.has(p.id) ? ' bb-st' : ''}`;
       const lab = p.label ? `<text class="bb-lab2" transform="rotate(${-p.rot})" x="${p.type === 'SW' ? P : p.type === 'LED' ? P / 2 : 0}" y="${p.type === 'LED' ? -53 : p.type === 'SW' ? -33 : -20}" text-anchor="middle">${p.label}</text>` : '';
       const pins = pinDefs(p.type).map((_, n) => `<circle class="bb-pin" data-pin="${p.id}:${n}" cx="${pinDefs(p.type)[n].dx}" cy="${pinDefs(p.type)[n].dy}" r="2.4"/>`).join('');
       // 電阻、LED 的腳：插進孔顯示深色方塊（看得出有對到格子），在板上卻沒插進孔顯示紅圈
@@ -294,9 +300,9 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       }
       // ON/OFF 字樣放在會發光的 .bb-art 外面，選取時才不會被藍色光暈蓋住
       const swt = p.type === 'SW' ? `<text class="bb-swst${p.v ? ' on' : ''}" x="${P}" y="-23" text-anchor="middle">${p.v ? 'ON' : 'OFF'}</text>` : '';
-      s += `<g class="${cls}" data-part="${p.id}" transform="translate(${p.x} ${p.y}) rotate(${p.rot})"><g class="bb-art">${partArt(p)}</g>${swt}${ends}${lab}${pins}</g>`;
+      s += `<g class="${cls}" data-part="${p.id}"${stageP.has(p.id) ? ` style="--d:${stageP.get(p.id)}ms"` : ''} transform="translate(${p.x} ${p.y}) rotate(${p.rot})"><g class="bb-art">${partArt(p)}</g>${swt}${ends}${lab}${pins}</g>`;
     }
-    freshPart = -1;
+    freshPart = -1; stageP = new Map();
     gParts.innerHTML = s;
     // 狀態（LED、開關、IC 電源）
     for (const p of b.parts) {
@@ -331,9 +337,9 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     let s = '';
     for (const w of b.wires) {
       const sl = sel?.k === 'wire' && sel.id === w.id;
-      s += `<g class="bb-w${sl ? ' sel' : ''}" data-wire="${w.id}">${wireInner(w, sl)}</g>`;
+      s += `<g class="bb-w${sl ? ' sel' : ''}${stageW.has(w.id) ? ' bb-st' : ''}" data-wire="${w.id}"${stageW.has(w.id) ? ` style="--d:${stageW.get(w.id)}ms"` : ''}>${wireInner(w, sl)}</g>`;
     }
-    freshWire = -1;
+    freshWire = -1; stageW = new Map();
     gWires.innerHTML = s;
   }
 
@@ -400,7 +406,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   }
 
   // ---- 復原／重做：每個動作存一份快照 ----
-  const snapB = () => JSON.stringify({ parts: b.parts, wires: b.wires });
+  const snapB = () => JSON.stringify({ parts: b.parts, wires: b.wires, cols: COLS });
   let curState = snapB();
   const undoS: string[] = [], redoS: string[] = [];
   let quietRec = false;
@@ -419,6 +425,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   function restore(st: string) {
     const o = JSON.parse(st) as Board;
     b.parts = o.parts; b.wires = o.wires;
+    useCols(o.cols ?? 30);
     curState = st;
     if (sel && !(sel.k === 'part' ? b.parts.some((p) => p.id === sel!.id) : b.wires.some((w) => w.id === sel!.id))) sel = null;
     renderParts();
@@ -923,7 +930,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     if (running && wiring) cancelWire();
     renderParts();
   });
-  $('#bb-clear').addEventListener('click', () => { b.parts = []; b.wires = []; sel = null; renderParts(); renderOut(); say('已清空，可按 Ctrl+Z 復原'); });
+  $('#bb-clear').addEventListener('click', () => { b.parts = []; b.wires = []; sel = null; useCols(30); renderParts(); renderOut(); say('已清空，可按 Ctrl+Z 復原'); });
 
   // ---- 零件面板 ----
   const list = $<HTMLElement>('#bb-list'), search = $<HTMLInputElement>('#bb-search');
@@ -1026,7 +1033,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
 
   // ---- 範例 ----
   $('#bb-demo').addEventListener('click', () => {
-    b.parts = []; b.wires = []; sel = null;
+    b.parts = []; b.wires = []; sel = null; useCols(30);
     const at = (h: Hole) => holePos(h);
     const mk = (type: PartType, h: Hole | { x: number; y: number }, extra: Partial<Part> = {}) => {
       const q = typeof h === 'string' ? at(h) : h;
@@ -1082,7 +1089,44 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
 
   renderParts();
   renderOut();
+  /** 一鍵放上：清掉目前的板子，換成自動接好的電路。回傳錯誤訊息，成功回傳 null */
+  let staging = 0;
+  const endStage = () => { if (!staging) return; clearTimeout(staging); staging = 0; canvas.classList.remove('staging'); renderParts(); };
+  canvas.addEventListener('pointerdown', endStage, true);
+  function place(n: number, terms: Lit[][]): string | null {
+    const r = autoBuild(n, terms, nid);
+    if (!r.ok) {
+      msg.textContent = `沒辦法自動接線：${r.error}`;
+      msg.classList.add('on', 'err');
+      window.clearTimeout((say as unknown as { t?: number }).t);
+      (say as unknown as { t?: number }).t = window.setTimeout(() => msg.classList.remove('on', 'err'), 4000);
+      return r.error;
+    }
+    msg.classList.remove('err');
+    if (wiring) cancelWire();
+    endStage();
+    useCols(r.cols);
+    b.parts = r.board.parts; b.wires = r.board.wires; sel = null;
+    nid = Math.max(nid, ...b.parts.map((q) => q.id + 1), ...b.wires.map((w) => w.id + 1));
+    if (!hooks.reduced()) {
+      // 先讓零件依序落下（約 0.45 秒），再一條一條畫線（約 0.9 秒）；點一下畫面就直接跳到完成
+      const pStep = Math.min(60, 450 / r.partOrder.length), wStep = Math.min(40, 900 / r.wireOrder.length);
+      r.partOrder.forEach((id, i) => stageP.set(id, Math.round(i * pStep)));
+      const w0 = Math.round(r.partOrder.length * pStep) + 80;
+      r.wireOrder.forEach((id, i) => stageW.set(id, w0 + Math.round(i * wStep)));
+      staging = window.setTimeout(() => { staging = 0; canvas.classList.remove('staging'); }, w0 + r.wireOrder.length * wStep + 260);
+      canvas.classList.add('staging');
+    }
+    renderParts();
+    renderOut();
+    record();
+    animView(fitTarget());
+    say(`已放上 ${r.chips.map((c) => `74HC${c.slice(2)}`).join('、')}，接好 ${r.board.wires.length} 條線；可按 Ctrl+Z 復原`);
+    return null;
+  }
+
   return {
+    place,
     undo() { undo(); renderBar(); },
     redo() { redo(); renderBar(); },
     syncHist: () => renderBar(),
