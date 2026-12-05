@@ -119,7 +119,7 @@ export function coverToString(cover: Implicant[], vars: string[], values: number
 }
 
 // ───────── 化簡過程（給介面顯示用） ─────────
-export interface TraceItem { value: number; mask: number; minterms: number[]; combined: boolean }
+export interface TraceItem { value: number; mask: number; minterms: number[]; combined: boolean; pair?: [TraceItem, TraceItem] }
 export interface Trace {
   on: number[];
   dc: number[];
@@ -149,7 +149,7 @@ export function explain(values: number[], n: number): Trace {
         if (d && (d & (d - 1)) === 0) {
           const mask = a.mask | d, value = a.value & ~d;
           const key = `${value}:${mask}`;
-          if (!next.has(key)) next.set(key, { value, mask, minterms: [...new Set([...a.minterms, ...b.minterms])].sort((x, y) => x - y), combined: false });
+          if (!next.has(key)) next.set(key, { value, mask, minterms: [...new Set([...a.minterms, ...b.minterms])].sort((x, y) => x - y), combined: false, pair: [a, b] });
           a.combined = true;
           b.combined = true;
         }

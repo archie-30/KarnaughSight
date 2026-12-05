@@ -4,7 +4,7 @@ import { coverToString, literalCount, minimize, termLiterals, type Implicant } f
 import { renderKmap, GROUP_COLORS } from './ui/kmapView';
 import { renderCircuit } from './ui/circuitView';
 import { renderProcess } from './ui/processView';
-import { applyLayout, DUR_SMOOTH, EASE_SMOOTH, flip, initDrag, loadLayout, reduced } from './ui/dragLayout';
+import { applyLayout, DUR_SMOOTH, EASE_SMOOTH, initDrag, loadLayout, reduced } from './ui/dragLayout';
 
 const EXAMPLES = ["A'B+AB'", "AB+A'C+BC", "A(B+C)+A'B'", 'A^B^C', "ABC+ABD+CD'", "A'B+CDE+AE'"];
 
@@ -112,11 +112,12 @@ let circTimer = 0;
 let procOpen = true; // 「化簡過程」是否展開
 const CIRC_DELAY = 500; // 卡諾圖靜止多久後才更新電路圖（毫秒）
 
-/** 同一批 DOM 更新：其他區塊以 FLIP 平滑讓位，被更新區塊的高度也做動畫 */
+/** 同一批 DOM 更新：被更新區塊的高度以彈簧動畫過渡；下方區塊因版面流動自然跟著位移，不另外做 FLIP（否則會重複位移而閃一下） */
 function batch(ids: string[], mutate: () => void) {
   const els = ids.map((id) => $(id));
   const h0 = els.map((e) => e.offsetHeight);
-  flip(mutate);
+  els.forEach((e) => e.getAnimations().forEach((a) => a.cancel()));
+  mutate();
   if (reduced()) return;
   els.forEach((el, i) => {
     const h1 = el.offsetHeight;

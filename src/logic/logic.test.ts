@@ -84,3 +84,12 @@ describe('化簡過程', () => {
     expect(t.dc).toEqual([5, 7]);
   });
 });
+
+describe('合併來源', () => {
+  it('第 1 輪之後的每一項都記錄了由哪兩項合併', () => {
+    const { vars, values } = toTruthTable("AB+A'C+BC");
+    const t = explain(values, vars.length);
+    for (const it of t.rounds[1]) expect(it.pair).toBeTruthy();
+    expect(t.rounds[0].every((it) => !it.pair)).toBe(true);
+  });
+});
