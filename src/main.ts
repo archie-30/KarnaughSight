@@ -21,7 +21,7 @@ interface State {
   error: string;
 }
 
-const state: State = { expr: "AB+A'C+BC", vars: [], values: [], source: 'expr', error: '' };
+const state: State = { expr: '1', vars: [], values: [], source: 'expr', error: '' };
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -29,6 +29,8 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const ICON_CLEAR = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M3.4 2.3 8 6.9l4.6-4.6 1.1 1.1L9.1 8l4.6 4.6-1.1 1.1L8 9.1l-4.6 4.6-1.1-1.1L6.9 8 2.3 3.4z"/></svg>';
 const ICON_ENTER = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8.1 3.3 12.8 8l-4.7 4.7-.8-.8 3.3-3.4H2.5V7.5h8.1L7.3 4.1z"/></svg>';
 const ICON_INFO = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm0 1a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Zm-.5 4.5h1v4.5h-1V7Zm.5-2.7a.7.7 0 1 1 0 1.4.7.7 0 0 1 0-1.4Z"/></svg>';
+const ICON_UNDO = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6.3 2.8 2.1 7l4.2 4.2.9-.9L4.9 8H10a2.6 2.6 0 0 1 0 5.2H7v1.3h3A3.9 3.9 0 0 0 10 6.7H4.9l2.3-2.3z"/></svg>';
+const ICON_REDO = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="m9.7 2.8 4.2 4.2-4.2 4.2-.9-.9L11.1 8H6a2.6 2.6 0 0 0 0 5.2h3v1.3H6A3.9 3.9 0 0 1 6 6.7h5.1L8.8 4.4z"/></svg>';
 const ICON_CHEV = '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M4.2 5.8 8 9.6l3.8-3.8.9.9L8 11.4 3.3 6.7z"/></svg>';
 
 const H = (t: string) => `<h2><span class="grip" role="button" tabindex="0" title="按住拖動調整位置（或用方向鍵）" aria-label="拖動「${t}」區塊調整位置"></span>${t}</h2>`;
@@ -60,6 +62,8 @@ function shell() {
     <span class="app-name">卡諾視界</span><span class="app-sub">KarnaughSight</span>
     <span class="chip ver" title="目前版本">v${__APP_VERSION__}</span>
     <button id="reset-layout" class="btn" title="把所有區塊放回預設位置">恢復預設版面</button>
+    <button id="undo" class="icon-btn" title="上一步（Ctrl+Z）" aria-label="上一步" disabled>${ICON_UNDO}</button>
+    <button id="redo" class="icon-btn" title="下一步（Ctrl+Y）" aria-label="下一步" disabled>${ICON_REDO}</button>
   </div>
   <div class="body">
     <nav class="nav" aria-label="功能">
@@ -91,6 +95,7 @@ function shell() {
               <div class="seg" id="seg" role="group" aria-label="變數數量"><span class="seg-thumb" aria-hidden="true"></span>
                 ${[2, 3, 4, 5].map((n) => `<button data-n="${n}">${n}</button>`).join('')}
               </div>
+              <span id="seg-hint" class="seg-hint" aria-live="polite"></span>
               <button id="clear-map" class="btn subtle" title="把所有格子清成 0">全部清 0</button>
             </div>
             <div class="legend" id="legend"></div>
@@ -151,6 +156,42 @@ function setBadge(el: HTMLElement, src: boolean, muted: string, fresh: boolean) 
   el.textContent = src ? '以此為準' : muted;
 }
 
+// 上一步／下一步：記錄每次有效的狀態
+type Snap = { expr: string; vars: string[]; values: number[]; source: Source };
+const hist: Snap[] = [];
+let hpos = -1;
+let hTime = 0;
+let restoring = false;
+function syncHistBtns() {
+  $<HTMLButtonElement>('#undo').disabled = hpos <= 0;
+  $<HTMLButtonElement>('#redo').disabled = hpos >= hist.length - 1;
+}
+function record() {
+  const snap: Snap = { expr: state.expr, vars: [...state.vars], values: [...state.values], source: state.source };
+  const cur = hist[hpos];
+  if (cur && cur.expr === snap.expr && cur.source === snap.source && JSON.stringify(cur.values) === JSON.stringify(snap.values) && cur.vars.length === snap.vars.length) return;
+  const now = Date.now();
+  hist.length = hpos + 1; // 丟掉「下一步」的分支
+  if (cur && cur.source === 'expr' && snap.source === 'expr' && now - hTime < 900) hist[hpos] = snap; // 連續打字合併成一步
+  else { hist.push(snap); hpos++; }
+  hTime = now;
+  syncHistBtns();
+}
+function goHist(d: number) {
+  const i = hpos + d;
+  if (i < 0 || i >= hist.length) return;
+  hpos = i;
+  const sn = hist[i];
+  state.expr = sn.expr; state.vars = [...sn.vars]; state.values = [...sn.values]; state.source = sn.source; state.error = '';
+  $<HTMLInputElement>('#expr').value = sn.expr;
+  restoring = true;
+  pendingAnim = true;
+  renderAll();
+  pendingAnim = false;
+  restoring = false;
+  syncHistBtns();
+}
+
 function renderAll(focus?: { sel: string; m: string }) {
   $('#err').textContent = state.error;
   $('#expr').toggleAttribute('aria-invalid', !!state.error);
@@ -172,6 +213,7 @@ function renderAll(focus?: { sel: string; m: string }) {
     $<HTMLInputElement>('#expr').value = text;
     $('#err').textContent = '';
   }
+  if (!restoring && !state.error) record();
   // 布林式欄位下方：輸入的式子是否還能化簡
   const simp = $('#simp');
   const hasErr = !!state.error;
@@ -376,9 +418,40 @@ function bind() {
       pendingAnim = false;
     }),
   );
+  // 切換大小要連按兩次：第一下只提示，3 秒內沒再按同一顆或點了別處就取消
+  let armed: HTMLElement | null = null;
+  let armTimer = 0;
+  const disarm = () => {
+    armed?.classList.remove('armed');
+    armed = null;
+    clearTimeout(armTimer);
+    $('#seg-hint').classList.remove('on');
+  };
   document.querySelectorAll<HTMLElement>('#seg button').forEach((b) =>
-    b.addEventListener('click', () => changeVars(+b.dataset.n!)),
+    b.addEventListener('click', () => {
+      const nn = +b.dataset.n!;
+      if (nn === state.vars.length) { disarm(); return; }
+      if (armed === b) { disarm(); changeVars(nn); return; }
+      disarm();
+      armed = b;
+      b.classList.add('armed');
+      const h = $('#seg-hint');
+      h.textContent = `再按一次以切換成 ${nn} 個變數`;
+      h.classList.add('on');
+      armTimer = window.setTimeout(disarm, 3000);
+    }),
   );
+  document.addEventListener('click', (e) => {
+    if (armed && (e.target as Element).closest('#seg button') !== armed) disarm();
+  });
+  $('#undo').addEventListener('click', () => goHist(-1));
+  $('#redo').addEventListener('click', () => goHist(1));
+  addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || (e.target as Element).closest('input, textarea')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z') { e.preventDefault(); goHist(e.shiftKey ? 1 : -1); }
+    else if (k === 'y') { e.preventDefault(); goHist(1); }
+  });
   $('#clear-map').addEventListener('click', () => {
     state.values = state.values.map(() => 0);
     state.source = 'map';
