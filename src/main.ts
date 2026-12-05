@@ -66,6 +66,7 @@ function shell() {
       <button class="nav-item active" id="nav-main" aria-current="page"><span class="nav-ic">▦</span>化簡與電路</button>
       <button class="nav-item" id="nav-wire" title="麵包板接線：放 IC、拉跳線，反推真值表"><span class="nav-ic">⌁</span>接線工作區</button>
       <button class="nav-item" disabled title="階段 5：本地 AI 讀圖"><span class="nav-ic">◎</span>電路圖辨識<small>即將推出</small></button>
+      <span class="nav-ink" aria-hidden="true"></span>
     </nav>
     <span class="chip ver" title="目前版本">v${__APP_VERSION__}</span>
     <button id="reset-layout" class="btn" title="把所有區塊放回預設位置">恢復預設版面</button>
@@ -184,9 +185,17 @@ const hist: Snap[] = [];
 let hpos = -1;
 let hTime = 0;
 let restoring = false;
+/** 目前顯示的頁面：0 化簡與電路、1 接線工作區；標題列的上一步／下一步作用在目前頁面 */
+let view: 0 | 1 = 0;
+let wireHist = { u: false, r: false };
+let wireApi: { undo: () => void; redo: () => void; syncHist: () => void } | null = null;
 function syncHistBtns() {
-  $<HTMLButtonElement>('#undo').disabled = hpos <= 0;
-  $<HTMLButtonElement>('#redo').disabled = hpos >= hist.length - 1;
+  $<HTMLButtonElement>('#undo').disabled = view === 1 ? !wireHist.u : hpos <= 0;
+  $<HTMLButtonElement>('#redo').disabled = view === 1 ? !wireHist.r : hpos >= hist.length - 1;
+}
+function histStep(d: -1 | 1) {
+  if (view === 1) { if (d < 0) wireApi?.undo(); else wireApi?.redo(); }
+  else goHist(d);
 }
 function record() {
   const snap: Snap = { expr: state.expr, vars: [...state.vars], values: [...state.values], source: state.source };
@@ -449,13 +458,13 @@ function bind() {
   document.addEventListener('click', (e) => {
     if (armed && (e.target as Element).closest('#seg button') !== armed) disarm();
   });
-  $('#undo').addEventListener('click', () => goHist(-1));
-  $('#redo').addEventListener('click', () => goHist(1));
+  $('#undo').addEventListener('click', () => histStep(-1));
+  $('#redo').addEventListener('click', () => histStep(1));
   addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || (e.target as Element).closest('input, textarea')) return;
     const k = e.key.toLowerCase();
-    if (k === 'z') { e.preventDefault(); goHist(e.shiftKey ? 1 : -1); }
-    else if (k === 'y') { e.preventDefault(); goHist(1); }
+    if (k === 'z') { e.preventDefault(); histStep(e.shiftKey ? 1 : -1); }
+    else if (k === 'y') { e.preventDefault(); histStep(1); }
   });
   const setAll = (v: number) => () => {
     state.values = state.values.map(() => v);
@@ -488,18 +497,37 @@ shell();
 {
   // 兩個頁面切換：化簡與電路／接線工作區
   const views = [['#nav-main', '.main:not(#view-wire)'], ['#nav-wire', '#view-wire']] as const;
+  // 分頁底線：一條墨水線滑到目前分頁
+  const ink = $<HTMLElement>('.nav-ink');
+  const placeInk = (anim: boolean) => {
+    const a = document.querySelector<HTMLElement>('.nav-item.active')!;
+    ink.classList.toggle('no-anim', !anim || reduced());
+    ink.style.setProperty('--x', `${a.offsetLeft + 14}px`);
+    ink.style.setProperty('--w', `${a.offsetWidth - 28}px`);
+  };
   const show = (i: 0 | 1) => {
+    const prev = view;
     views.forEach(([nav, v], j) => {
       const el = $(v);
-      document.querySelector(nav)!.classList.toggle('active', j === i);
-      if (j === i) { el.hidden = false; el.classList.remove('view-in'); void el.offsetWidth; if (!reduced()) el.classList.add('view-in'); }
-      else el.hidden = true;
+      const btn = document.querySelector(nav)!;
+      btn.classList.toggle('active', j === i);
+      if (j === i) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
+      if (j === i) {
+        el.hidden = false;
+        el.classList.remove('view-in', 'from-r', 'from-l'); void el.offsetWidth;
+        if (!reduced() && prev !== i) el.classList.add('view-in', i > prev ? 'from-r' : 'from-l');
+      } else el.hidden = true;
     });
+    placeInk(true);
     $('#reset-layout').hidden = i === 1;
+    view = i;
     if (i === 0) syncSeg(state.vars.length, true);
+    else wireApi?.syncHist();
+    syncHistBtns();
   };
   const ws = initBreadboard($('#view-wire'), {
     reduced,
+    histChanged: (u, r) => { wireHist = { u, r }; if (view === 1) syncHistBtns(); },
     getMain: () => ({ vars: state.vars, values: state.values }),
     sendExpr: (expr: string) => {
       state.expr = expr;
@@ -509,6 +537,10 @@ shell();
       renderAll();
     },
   });
+  wireApi = ws;
+  placeInk(false);
+  addEventListener('resize', () => placeInk(false));
+  document.fonts?.ready.then(() => placeInk(false));
   $('#nav-main').addEventListener('click', () => show(0));
   $('#nav-wire').addEventListener('click', () => { show(1); ws.refresh(); });
 }

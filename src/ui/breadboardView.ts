@@ -8,6 +8,8 @@ export interface BbHooks {
   getMain: () => { vars: string[]; values: number[] };
   sendExpr: (expr: string) => void;
   reduced: () => boolean;
+  /** 上一步／下一步是否可用（標題列按鈕共用） */
+  histChanged?: (canUndo: boolean, canRedo: boolean) => void;
 }
 
 // Tinkercad 跳線色票（黑、紅、橘、黃、綠、青、藍、紫、粉、棕、灰、白）
@@ -116,8 +118,6 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
         <div class="bb-bar" id="bb-bar" role="toolbar" aria-label="接線工具列">
           <div class="bb-grp">
             <button class="bb-tb" id="bb-del" title="刪除（Delete）" aria-label="刪除"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M6 2h4l.5 1H13v1.2H3V3h2.5zM4 5h8l-.6 8.2a1 1 0 0 1-1 .9H5.6a1 1 0 0 1-1-.9z"/></svg></button>
-            <button class="bb-tb" id="bb-undo" title="復原（Ctrl+Z）" aria-label="復原"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M6.2 3.5 2.5 7.2l3.7 3.7.9-.9-2.2-2.2h5.4a2.9 2.9 0 0 1 0 5.8H8v1.3h2.3a4.2 4.2 0 0 0 0-8.4H4.9l2.2-2.2z"/></svg></button>
-            <button class="bb-tb" id="bb-redo" title="重做（Ctrl+Y）" aria-label="重做"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="m9.8 3.5 3.7 3.7-3.7 3.7-.9-.9 2.2-2.2H5.7a2.9 2.9 0 0 0 0 5.8H8v1.3H5.7a4.2 4.2 0 0 1 0-8.4h5.4L8.9 4.4z"/></svg></button>
             <span class="bb-sep"></span>
             <button class="bb-tb" id="bb-rot" title="旋轉 30°（R）" aria-label="旋轉"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M8 2.5a5.5 5.5 0 1 0 5.2 7.3l-1.2-.4A4.2 4.2 0 1 1 8 3.8c1 0 1.9.4 2.6 1L9 6.5h4.2V2.3l-1.5 1.5A5.4 5.4 0 0 0 8 2.5z"/></svg></button>
             <div class="bb-colwrap"><button class="bb-tb wide" id="bb-col" title="線色（數字鍵 1–9）" aria-label="線色" aria-expanded="false"><span class="bb-colsw" id="bb-colsw"></span><svg viewBox="0 0 16 16" width="10" height="10" fill="currentColor"><path d="M3.5 6 8 10.5 12.5 6z"/></svg></button><div class="bb-colpop" id="bb-colpop" role="menu"></div></div>
@@ -125,8 +125,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
             <button class="bb-tb" id="bb-fit" title="縮放至全部（F）" aria-label="縮放至全部"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M2 2h4v1.3H3.3V6H2zm8 0h4v4h-1.3V3.3H10zM2 10h1.3v2.7H6V14H2zm10.7 0H14v4h-4v-1.3h2.7z"/></svg></button>
           </div>
           <div class="bb-grp">
-            <button class="bb-tbt" id="bb-demo">放入範例</button>
-            <button class="bb-tbt" id="bb-clear">清空</button>
+            <button class="btn subtle" id="bb-demo">放入範例</button>
+            <button class="btn subtle" id="bb-clear">清空</button>
             <button class="bb-pill" id="bb-run" aria-pressed="false"><svg class="bb-play" viewBox="0 0 16 16" width="13" height="13"><path id="bb-run-ic" d="M4 2.2v11.6L13.6 8z"/></svg><span id="bb-run-t">模擬</span></button>
           </div>
         </div>
@@ -431,8 +431,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   function renderBar() {
     const busy = !!wiring;
     const dis = (id: string, d: boolean) => { const el2 = bar.querySelector<HTMLButtonElement>(id)!; el2.disabled = d; };
-    dis('#bb-undo', !busy && !undoS.length);
-    dis('#bb-redo', busy || !redoS.length);
+    hooks.histChanged?.(busy || undoS.length > 0, !busy && redoS.length > 0);
     dis('#bb-del', busy || !sel || running);
     dis('#bb-rot', busy || sel?.k !== 'part' || running);
     dis('#bb-col', false); // 接線前就能先選顏色
@@ -454,8 +453,6 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     if (!btn || btn.disabled) return;
     if (btn.id === 'bb-col') { setColPop(!colPop.classList.contains('open')); return; }
     if (btn.id === 'bb-del') removeSel();
-    else if (btn.id === 'bb-undo') undo();
-    else if (btn.id === 'bb-redo') redo();
     else if (btn.id === 'bb-rot') rotateSel();
   });
   addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest('.bb-colwrap')) setColPop(false); });
@@ -904,8 +901,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   addEventListener('keydown', (e) => {
     if (root.hidden || root.offsetParent === null || (e.target as Element).closest('input, textarea')) return;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
-    if (mod && k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
-    if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); redo(); return; }
+    if (mod) return; // Ctrl+Z／Y 由標題列的上一步／下一步統一處理
     if (/^[1-9]$/.test(e.key) && !mod) { setWireColor(WIRE_COLORS[+e.key - 1]); return; }
     if (e.key === 'Escape' && wiring) { e.preventDefault(); cancelWire(); return; }
     if (wiring) return;
@@ -1087,6 +1083,9 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   renderParts();
   renderOut();
   return {
+    undo() { undo(); renderBar(); },
+    redo() { redo(); renderBar(); },
+    syncHist: () => renderBar(),
     refresh() {
       if (!fitted) fit();
       renderParts();
