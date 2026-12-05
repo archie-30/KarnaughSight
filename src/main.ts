@@ -302,7 +302,15 @@ function bind() {
     batch(['#p-res'], () => {
       procOpen = !procOpen;
       t.setAttribute('aria-expanded', String(procOpen));
-      $('#proc-body').hidden = !procOpen;
+      const pb = $('#proc-body');
+      pb.classList.remove('show');
+      pb.hidden = !procOpen;
+      if (procOpen) {
+        // 內容一行一行依序出現
+        pb.querySelectorAll<HTMLElement>('.step-no, h3, .eq, .round-t, .lead-p, .result, p').forEach((el, i) => el.style.setProperty('--k', String(Math.min(i, 24))));
+        void pb.offsetWidth;
+        pb.classList.add('show');
+      }
     });
   });
   $('#p-circ').addEventListener('click', (e) => {
