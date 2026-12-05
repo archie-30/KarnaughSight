@@ -3,6 +3,7 @@ import { ParseError, toTruthTable } from './logic/parser';
 import { coverToString, literalCount, minimize, termLiterals, type Implicant } from './logic/qm';
 import { renderKmap, GROUP_COLORS } from './ui/kmapView';
 import { renderCircuit } from './ui/circuitView';
+import { applyLayout, initDrag, loadLayout } from './ui/dragLayout';
 
 const EXAMPLES = ["A'B + AB'", "AB + A'C + BC", "A(B+C) + A'B'", 'A^B^C', "ABC + ABD + CD'", "A'B + CDE + AE'"];
 
@@ -21,6 +22,8 @@ const state: State = { expr: "AB + A'C + BC", vars: [], values: [], source: 'exp
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+
+const H = (t: string) => `<h2><span class="grip" role="button" tabindex="0" title="按住拖動調整位置（或用方向鍵）" aria-label="拖動「${t}」區塊調整位置"></span>${t}</h2>`;
 
 const letters = (n: number) => Array.from({ length: n }, (_, i) => String.fromCharCode(65 + i));
 
@@ -48,6 +51,7 @@ function shell() {
     <div class="app-icon" aria-hidden="true"><i></i><i></i><i></i><i class="on"></i></div>
     <span class="app-name">卡諾視界</span><span class="app-sub">KarnaughSight</span>
     <span class="chip ver" title="目前版本">v${__APP_VERSION__}</span>
+    <button id="reset-layout" class="btn" title="把所有區塊放回預設位置">恢復預設版面</button>
   </div>
   <div class="body">
     <nav class="nav" aria-label="功能">
@@ -58,9 +62,8 @@ function shell() {
     <main class="main">
       <div class="cols">
         <div class="col">
-          <p class="col-head">可編輯來源（綠色標示的區塊是目前全局的依據）</p>
           <section class="card panel reveal" id="p-expr" style="--d:0">
-            <div class="card-head"><h2>布林式</h2><span class="badge" id="b-expr"></span></div>
+            <div class="card-head">${H('布林式')}<span class="badge" id="b-expr"></span></div>
             <div class="field">
               <input id="expr" type="text" spellcheck="false" autocomplete="off" aria-label="布林式" value="${esc(state.expr)}" placeholder="例如 AB + A'C + BC" />
               <button id="clear" class="btn subtle" title="清除">清除</button>
@@ -82,12 +85,11 @@ function shell() {
           <section class="card panel reveal" id="p-tt" style="--d:2"></section>
         </div>
         <div class="col">
-          <p class="col-head">結果（由左側依據自動算出）</p>
           <section class="card panel reveal" id="p-res" style="--d:1"></section>
           <section class="card panel reveal" id="p-circ" style="--d:2"></section>
         </div>
       </div>
-      <footer class="foot">KarnaughSight v${__APP_VERSION__} · 化簡、卡諾圖、電路皆由程式計算，不使用 AI</footer>
+      <footer class="foot">KarnaughSight v${__APP_VERSION__} · 化簡、卡諾圖、電路皆由程式計算，不使用 AI · 拖動標題左側色條可調整區塊位置；綠色「以此為準」為目前全局依據</footer>
     </main>
   </div>`;
 }
@@ -139,7 +141,7 @@ function renderAll(focus?: { sel: string; m: string }) {
 
   // 卡諾圖
   $('#p-map').innerHTML = `
-    <div class="card-head"><h2>卡諾圖</h2>${badgeHtml('map', '同步')}</div>
+    <div class="card-head">${H('卡諾圖')}${badgeHtml('map', '同步')}</div>
     <div class="legend" style="margin-bottom:8px">${res.cover.map((p, i) => `<span class="lg g${i % GROUP_COLORS}t"><i></i>${termHtml(p, vars)}${res.essential.includes(p) ? '<small>必要</small>' : ''}</span>`).join('')}</div>
     ${renderKmap(vars, values, isConst === null ? res.cover : [])}
     <p class="hint small">點格子切換 0 → 1 → X（任意項）。相鄰兩格只差一個變數，上下左右邊緣也相鄰；有色框線 = 一個乘積項。</p>`;
@@ -147,7 +149,7 @@ function renderAll(focus?: { sel: string; m: string }) {
   // 真值表（可編輯）
   const ttScroll = $('#p-tt').querySelector('.tt-wrap')?.scrollTop ?? 0;
   $('#p-tt').innerHTML = `
-    <div class="card-head"><h2>真值表</h2>${badgeHtml('table', '同步')}</div>
+    <div class="card-head">${H('真值表')}${badgeHtml('table', '同步')}</div>
     <div class="tt-wrap"><table class="tt"><thead><tr>${vars.map((v) => `<th>${v}</th>`).join('')}<th>F</th></tr></thead><tbody>
     ${values.map((v, m) => `<tr class="${v === 1 ? 'one' : ''}">${vars.map((_, i) => `<td>${(m >> (n - 1 - i)) & 1}</td>`).join('')}<td class="f" data-m="${m}" tabindex="0" role="button" aria-label="m${m} 輸出 ${v === 2 ? 'X' : v}，按下切換">${v === 2 ? 'X' : v}</td></tr>`).join('')}
     </tbody></table></div>
@@ -159,7 +161,7 @@ function renderAll(focus?: { sel: string; m: string }) {
   const resChanged = text !== lastText;
   lastText = text;
   $('#p-res').innerHTML = `
-    <div class="card-head"><h2>化簡結果</h2>
+    <div class="card-head">${H('化簡結果')}
       <div class="actions">${basis}
         <button id="copy" class="btn">複製</button>
         <button class="btn" disabled title="之後會接本地 AI（Ollama）">AI 解說</button>
@@ -170,7 +172,7 @@ function renderAll(focus?: { sel: string; m: string }) {
 
   // 電路
   $('#p-circ').innerHTML = `
-    <div class="card-head"><h2>邏輯閘電路</h2>${basis}</div>
+    <div class="card-head">${H('邏輯閘電路')}${basis}</div>
     <div class="circuit-wrap ${play ? 'play' : ''}">${renderCircuit(res.cover, vars, isConst)}</div>`;
 
   lastSource = src;
@@ -248,6 +250,8 @@ function bind() {
 }
 
 shell();
+applyLayout(loadLayout());
+initDrag();
 applyExpr();
 bind();
 renderAll();

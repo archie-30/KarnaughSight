@@ -39,6 +39,7 @@ code { font-family: var(--mono); background: var(--card-2); padding: 0 4px; bord
 .app-name { font-weight: 600; }
 .app-sub { color: var(--text-3); font-size: 12px; }
 .chip.ver { margin-left: auto; }
+#reset-layout { padding: 4px 12px; }
 
 .body { flex: 1; display: flex; min-height: 0; }
 .nav { width: 224px; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; }
@@ -54,16 +55,14 @@ code { font-family: var(--mono); background: var(--card-2); padding: 0 4px; bord
 .main { flex: 1; min-width: 0; padding: 20px 28px 32px 12px; display: flex; flex-direction: column; gap: 14px; max-width: 1360px; }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.col-head { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: var(--text-3); margin: 0 0 -6px 2px; }
 
 /* 卡片 */
 .card { background: var(--card); border: 1px solid var(--stroke); border-radius: 8px; padding: 16px 18px; box-shadow: var(--shadow); }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
 h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: 0.01em; display: flex; align-items: center; gap: 10px; }
-h2::before { content: ''; width: 4px; height: 18px; border-radius: 2px; background: var(--accent); transition: background 150ms var(--ease-decel); }
 .panel { transition: border-color 150ms var(--ease-decel), box-shadow 150ms var(--ease-decel); }
 .panel.is-source { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok), var(--shadow); }
-.panel.is-source h2::before { background: var(--ok); }
+.panel.is-source .grip { background: var(--ok); }
 .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--card-2); color: var(--text-3); border: 1px solid var(--stroke); }
 .badge.src { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
 .badge.src::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
@@ -194,3 +193,16 @@ summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
 .kmap .val { transition: fill 100ms var(--ease-decel); }
 
 @media (max-width: 1000px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+
+/* 拖曳把手：標題左側的色條 */
+.grip { position: relative; flex: none; width: 4px; height: 20px; border-radius: 3px; background: var(--accent); cursor: grab; touch-action: none; transition: width 100ms var(--ease-decel), background 150ms var(--ease-decel); }
+.grip::after { content: ''; position: absolute; inset: -6px -9px; }
+.grip:hover, .grip:focus-visible { width: 7px; }
+.grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.panel.dragging { box-shadow: 0 14px 32px rgba(0, 0, 0, 0.22); pointer-events: none; transition: none; animation: lift 120ms var(--ease-decel); }
+.panel.dragging .grip { cursor: grabbing; width: 7px; }
+.ph { border: 2px dashed var(--accent); border-radius: 8px; background: var(--accent-soft); animation: flash 160ms var(--ease-decel); }
+body.is-dragging { user-select: none; cursor: grabbing; }
+body.is-dragging .col { min-height: 120px; }
+.btn:disabled#reset-layout { opacity: 0.55; }
+@keyframes lift { from { transform: scale(1); } to { transform: scale(1.012); } }
