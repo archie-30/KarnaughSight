@@ -1,6 +1,7 @@
 // 麵包板電路：幾何（孔位、零件腳位）與模擬（74 系列 IC、開關、LED、電阻、電池、跳線）
 export const P = 14; // 孔距（世界座標）
-export const COLS = 30;
+/** 麵包板欄數：平常 30 欄；一鍵放上板子時電路太大會自動換成更寬的板子（6 的倍數） */
+export let COLS = 30;
 export const BX = 34; // 第 0 欄的 x
 export const GAP = 3 * P; // 中央溝槽：e 列到 f 列的距離
 export const WORLD_W = 474;
@@ -19,12 +20,22 @@ export function holePos(h: Hole): { x: number; y: number } {
   const r = /^r(\d)-(\d+)$/.exec(h)!;
   return { x: BX + +r[2] * P, y: RAIL_Y[+r[1]] };
 }
-/** 電源軌每排 25 孔、5 孔一組（第 1–5、7–11、13–17、19–23、25–29 欄） */
-export const isRailCol = (c: number) => c < 29 && c % 6 !== 5;
+/** 電源軌 5 孔一組、組間空一欄（第 1–5、7–11、13–17… 欄），最後一欄沒有 */
+export const isRailCol = (c: number) => c < COLS - 1 && c % 6 !== 5;
 export const ALL_HOLES: Hole[] = [];
-for (let c = 0; c < COLS; c++) {
-  for (let r = 0; r < 5; r++) ALL_HOLES.push(stripHole(0, c, r), stripHole(1, c, r));
-  if (isRailCol(c)) for (let k = 0; k < 4; k++) ALL_HOLES.push(railHole(k, c));
+function buildHoles() {
+  ALL_HOLES.length = 0;
+  for (let c = 0; c < COLS; c++) {
+    for (let r = 0; r < 5; r++) ALL_HOLES.push(stripHole(0, c, r), stripHole(1, c, r));
+    if (isRailCol(c)) for (let k = 0; k < 4; k++) ALL_HOLES.push(railHole(k, c));
+  }
+}
+buildHoles();
+/** 換板子寬度（欄數） */
+export function setCols(n: number) {
+  if (n === COLS) return;
+  COLS = n;
+  buildHoles();
 }
 export function holeName(h: Hole): string {
   const m = /^s(\d)-(\d+)-(\d)$/.exec(h);
@@ -58,7 +69,7 @@ export interface Part {
 }
 export type End = { h: Hole } | { p: number; n: number };
 export interface BWire { id: number; a: End; b: End; color: string; pts?: { x: number; y: number }[]; thick?: boolean }
-export interface Board { parts: Part[]; wires: BWire[] }
+export interface Board { parts: Part[]; wires: BWire[]; cols?: number }
 
 export interface PinDef { name: string; dx: number; dy: number }
 const IC_NAMES: Record<ICType, string[]> = {
@@ -241,11 +252,14 @@ export function inputsOf(b: Board): InputRef[] {
   for (const w of b.wires) for (const e of [w.a, w.b]) if ('h' in e) wired.add(netKey(e.h));
   const used = new Set(out.map((o) => o.label));
   const next = () => { const l = 'ABCDEFGH'.split('').find((c) => !used.has(c))!; used.add(l); return l; };
-  for (const p of b.parts.filter((q) => q.type === 'DIP').sort((x, y) => x.x - y.x)) {
-    const hs = ins.get(p.id);
-    if (!hs) continue;
-    for (let k = 0; k < 4; k++) if (wired.has(netKey(hs[k]!))) out.push({ key: `${p.id}:${k}`, label: next() });
-  }
+  // DIP 位置依序固定對應 A、B、C…（到最後一個有接線的位置為止；後面的 DIP 有接線時，前面的 DIP 四個位置都算）
+  const dips = b.parts.filter((q) => q.type === 'DIP' && ins.get(q.id)).sort((x, y) => x.x - y.x);
+  const lastWired = dips.map((p) => { const hs = ins.get(p.id)!; let m = -1; for (let k = 0; k < 4; k++) if (hs[k] && wired.has(netKey(hs[k]!))) m = k; return m; });
+  const lastDip = lastWired.reduce((a, m, i) => (m >= 0 ? i : a), -1);
+  dips.forEach((p, i) => {
+    const cnt = i < lastDip ? 4 : i === lastDip ? lastWired[i] + 1 : 0;
+    for (let k = 0; k < cnt; k++) out.push({ key: `${p.id}:${k}`, label: next() });
+  });
   return out.sort((x, y) => x.label.localeCompare(y.label));
 }
 /** 逐一撥動所有開關，記錄 LED 輸出 */

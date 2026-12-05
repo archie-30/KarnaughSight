@@ -75,6 +75,7 @@ code { font-family: var(--mono); background: var(--card-2); padding: 0 4px; bord
 /* 卡片 */
 .card { background: var(--card); border: 1px solid var(--stroke); border-radius: var(--r-card); padding: 16px 18px; box-shadow: var(--shadow); }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+.card-head .actions { display: flex; align-items: center; gap: 8px; }
 h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: 0.01em; display: flex; align-items: center; gap: 7px; }
 .panel { transition: border-color 150ms var(--ease-decel), box-shadow 150ms var(--ease-decel); }
 .panel.is-source { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok), var(--shadow); }
@@ -475,6 +476,13 @@ input.rolling::placeholder { color: transparent; }
 .bb-wire.thick { stroke-width: 5.2; stroke-linecap: round; stroke-linejoin: round; }
 .bb-draw { stroke-dasharray: 1; animation: bb-draw 220ms var(--out) both; }
 @keyframes bb-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+/* 一鍵放上：零件依序淡入落下，跳線依序畫出（延遲由 --d 決定） */
+.bb-part.bb-st { animation: bb-fade-in 180ms var(--out) var(--d, 0ms) both; }
+.bb-part.bb-st > .bb-art { animation: bb-drop 240ms var(--out) var(--d, 0ms) both; }
+@keyframes bb-drop { from { translate: 0 -6px; } }
+.bb-w.bb-st .bb-wire { stroke-dasharray: 1; animation: bb-draw 200ms var(--out) var(--d, 0ms) both; }
+.bb-w.bb-st .bb-wend { animation: bb-fade-in 120ms var(--out) calc(var(--d, 0ms) + 120ms) both; }
+.bb-canvas.staging { cursor: pointer; }
 .bb-wend { pointer-events: none; filter: brightness(.85); }
 .bb-hd { stroke: #1f1f1f; stroke-width: 1; cursor: move; }
 .bb-halo { fill: none; stroke: #8cc8ff; stroke-width: 5.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; animation: bb-halo 140ms var(--out) both; }
@@ -492,7 +500,7 @@ input.rolling::placeholder { color: transparent; }
 .bb-joint { fill: #5f5f5f; pointer-events: none; animation: bb-joint-in .22s cubic-bezier(.23,1,.32,1); transform-box: fill-box; transform-origin: center; }
 @keyframes bb-joint-in { from { transform: scale(.4); opacity: 0; } }
 .bb-snapring { fill: none; stroke: #2fa84f; stroke-width: 1.4; pointer-events: none; animation: bb-joint-in .18s cubic-bezier(.23,1,.32,1); transform-box: fill-box; transform-origin: center; }
-@media (prefers-reduced-motion: reduce) { .bb-joint, .bb-snapring, .bb-alignseg, .bb-slide.flip, .bb-knob.flip { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .bb-part.bb-st, .bb-part.bb-st > .bb-art, .bb-w.bb-st .bb-wire, .bb-w.bb-st .bb-wend, .bb-joint, .bb-snapring, .bb-alignseg, .bb-slide.flip, .bb-knob.flip { animation: none; } }
 .bb-pinout { fill: #c4c4c4; pointer-events: none; }
 .bb-guide { fill: none; stroke: #8fd0f5; stroke-width: .7; pointer-events: none; }
 .bb-tmp { fill: none; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }

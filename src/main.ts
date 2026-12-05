@@ -189,6 +189,7 @@ let restoring = false;
 let view: 0 | 1 = 0;
 let wireHist = { u: false, r: false };
 let wireApi: { undo: () => void; redo: () => void; syncHist: () => void } | null = null;
+const ICON_BOARD = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M2 3.5h12v9H2zm1.2 1.2v6.6h9.6V4.7zM4.5 6h1.2v1.2H4.5zm2.3 0H8v1.2H6.8zm2.3 0h1.2v1.2H9.1zm2.3 0h1.2v1.2h-1.2zM4.5 8.8h1.2V10H4.5zm2.3 0H8V10H6.8zm2.3 0h1.2V10H9.1zm2.3 0h1.2V10h-1.2z"/></svg>';
 function syncHistBtns() {
   $<HTMLButtonElement>('#undo').disabled = view === 1 ? !wireHist.u : hpos <= 0;
   $<HTMLButtonElement>('#redo').disabled = view === 1 ? !wireHist.r : hpos >= hist.length - 1;
@@ -338,7 +339,7 @@ function renderAll(focus?: { sel: string; m: string }) {
     lastSig = sig;
     const draw = () => {
       $('#p-circ').innerHTML = `
-        <div class="card-head">${H('邏輯閘電路')}<div class="actions">${basis}<button class="icon-btn" id="gate-help" aria-haspopup="dialog" title="邏輯閘圖示說明" aria-label="邏輯閘圖示說明">${ICON_INFO}</button></div></div>
+        <div class="card-head">${H('邏輯閘電路')}<div class="actions">${basis}<button class="btn" id="to-board" ${isConst !== null ? 'disabled title="F 是常數，不需要接電路"' : 'title="用 74HC 晶片在麵包板上自動擺好、接好線"'}>${ICON_BOARD}<span>放到麵包板</span></button><button class="icon-btn" id="gate-help" aria-haspopup="dialog" title="邏輯閘圖示說明" aria-label="邏輯閘圖示說明">${ICON_INFO}</button></div></div>
         <div class="circuit-wrap ${play ? 'play' : ''}">${renderCircuit(res.cover, vars, isConst)}</div>`;
     };
     if (lastN) batch(['#p-circ'], draw); else draw();
@@ -538,6 +539,14 @@ shell();
     },
   });
   wireApi = ws;
+  // 「放到麵包板」：先切到接線頁，下一格再排線（排線可能要零點幾秒，先讓畫面換過去）
+  document.addEventListener('click', (e) => {
+    if (!(e.target as Element).closest?.('#to-board')) return;
+    const n = state.vars.length;
+    const terms = minimize(state.values, n).cover.map((p) => termLiterals(p, n));
+    show(1); ws.refresh();
+    setTimeout(() => ws.place(n, terms), reduced() ? 0 : 260);
+  });
   placeInk(false);
   addEventListener('resize', () => placeInk(false));
   document.fonts?.ready.then(() => placeInk(false));
