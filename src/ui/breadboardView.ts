@@ -858,8 +858,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     } else if (d.k === 'part') {
       gHov.innerHTML = '';
       const p = partOf(d.id);
-      if (!d.moved && p.type === 'SW') { p.v = p.v ? 0 : 1; quietRec = true; renderParts(); flip(`[data-part="${p.id}"] .bb-knob`); renderOut(); return; }
-      if (!d.moved && p.type === 'DIP' && p.rot === 0) {
+      if (!d.moved && !d.fromPanel && p.type === 'SW') { p.v = p.v ? 0 : 1; quietRec = true; renderParts(); flip(`[data-part="${p.id}"] .bb-knob`); renderOut(); return; }
+      if (!d.moved && !d.fromPanel && p.type === 'DIP' && p.rot === 0) {
         const k = Math.round((w.x - p.x) / P);
         if (k >= 0 && k < 4 && w.y > p.y + 6 && w.y < p.y + GAP - 6) { p.bits = (p.bits ?? 0) ^ (1 << k); quietRec = true; renderParts(); flip(`[data-part="${p.id}"] .bb-slide[data-k="${k}"]`); renderOut(); return; }
       }
