@@ -449,3 +449,10 @@ input.rolling::placeholder { color: transparent; }
 .bb-sel button.ohm.on { background: var(--accent); color: #fff; }
 .bb-run.on, .bb-run.on:hover { background: var(--err); color: #fff; }
 .bb-run.on:hover { filter: brightness(1.08); }
+.bb-foot { fill: #6b717b; stroke: #d8dbe0; stroke-width: .8; }
+.bb-wl { stroke: #aeb3bc; }
+.bb-sel { flex-wrap: wrap; width: max-content; max-width: 290px; justify-content: center; }
+.bb-prop { flex: 0 0 100%; display: flex; flex-direction: column; gap: 6px; padding: 6px 6px 4px; margin-top: 2px; border-top: 1px solid var(--stroke); font-size: 12px; color: var(--text-2); }
+.bb-prop b { color: var(--text); }
+.bb-chips { display: flex; gap: 4px; }
+.bb-chips .ohm { flex: 1; height: 26px; width: auto; padding: 0 4px; border: 1px solid var(--stroke-strong); }

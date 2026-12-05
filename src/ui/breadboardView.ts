@@ -13,6 +13,7 @@ export interface BbHooks {
 const NS = 'http://www.w3.org/2000/svg';
 const WIRE_COLORS = ['#e5484d', '#2f81d8', '#2e9e5b', '#e0a100', '#8e5bd8', '#2b2f36', '#e5702f'];
 const LED_COLORS = ['#e5484d', '#2e9e5b', '#e0a100', '#2f81d8'];
+const fmtOhm = (o: number, short = false) => (o >= 1000 ? `${o / 1000}k` : `${o}`) + (short ? '' : ' Ω');
 const OHMS = [100, 220, 330, 1000, 4700, 10000];
 const SW_LABELS = 'ABCDE';
 const LED_LABELS = 'FGHJ';
@@ -56,10 +57,10 @@ function partArt(p: Part): string {
   }
   switch (t) {
     case 'LED':
-      return `<path class="bb-wl" d="M0 0V-12"/><path class="bb-wl" d="M${P} 0V-14"/><path class="bb-ledbase" d="M-3 -12h${P + 6}v-4h-${P + 6}z"/><path class="bb-dome" d="M-3 -16a${(P + 6) / 2} 12 0 0 1 ${P + 6} 0z" style="--c:${p.color ?? LED_COLORS[0]}"/><path class="bb-dome2" d="M-3 -16a${(P + 6) / 2} 12 0 0 1 ${P + 6} 0z"/><path class="bb-shine" d="M1 -20q2-4 5-4"/>`;
+      return `<path class="bb-wl" d="M0 2V-12"/><path class="bb-wl" d="M${P} 2V-14"/><circle class="bb-foot" cx="0" cy="0" r="2.6"/><circle class="bb-foot" cx="${P}" cy="0" r="2.6"/><path class="bb-ledbase" d="M-3 -12h${P + 6}v-4h-${P + 6}z"/><path class="bb-dome" d="M-3 -16a${(P + 6) / 2} 12 0 0 1 ${P + 6} 0z" style="--c:${p.color ?? LED_COLORS[0]}"/><path class="bb-dome2" d="M-3 -16a${(P + 6) / 2} 12 0 0 1 ${P + 6} 0z"/><path class="bb-shine" d="M1 -20q2-4 5-4"/>`;
     case 'RES': {
       const bs = bands(p.ohms ?? 220);
-      return `<path class="bb-wl" d="M0 0V-9H12"/><path class="bb-wl" d="M${4 * P} 0V-9H${4 * P - 12}"/><rect class="bb-resb" x="10" y="-15" width="${4 * P - 20}" height="12" rx="6"/>${bs.map((c, i) => `<rect x="${17 + i * 6.4}" y="-14.4" width="2.8" height="10.8" fill="${c}"/>`).join('')}`;
+      return `<path class="bb-wl" d="M0 2V-9H12"/><path class="bb-wl" d="M${4 * P} 2V-9H${4 * P - 12}"/><circle class="bb-foot" cx="0" cy="0" r="2.6"/><circle class="bb-foot" cx="${4 * P}" cy="0" r="2.6"/><rect class="bb-resb" x="10" y="-15" width="${4 * P - 20}" height="12" rx="6"/>${bs.map((c, i) => `<rect x="${17 + i * 6.4}" y="-14.4" width="2.8" height="10.8" fill="${c}"/>`).join('')}`;
     }
     case 'SW':
       return `<rect class="bb-swb" x="-7" y="-15" width="${2 * P + 14}" height="13" rx="2.5"/><rect class="bb-swt" x="-1" y="-12" width="${2 * P + 2}" height="5" rx="2.5"/><rect class="bb-knob" x="0" y="-13.5" width="${P - 1}" height="8" rx="2.5"/>` +
@@ -280,11 +281,11 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       const p = partOf(sel.id);
       const c = isIC(p.type) ? { x: p.x + 3 * P, y: p.y - 6 } : { x: p.x + pinDefs(p.type).slice(-1)[0].dx / 2, y: p.y - (p.type === 'BAT' ? 56 : 38) };
       pos = toScreen(c.x, c.y);
+      const prop = p.type === 'RES' ? `<div class="bb-prop"><span>電阻值　<b>${fmtOhm(p.ohms ?? 220)}</b></span><div class="bb-chips">${OHMS.map((o) => `<button class="ohm${(p.ohms ?? 220) === o ? ' on' : ''}" data-a="ohm" data-o="${o}">${fmtOhm(o, true)}</button>`).join('')}</div></div>` : '';
       html = `<button data-a="rot" title="旋轉（R）" aria-label="旋轉"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><path d="M8 2.5a5.5 5.5 0 1 0 5.2 7.3l-1.2-.4A4.2 4.2 0 1 1 8 3.8c1 0 1.9.4 2.6 1L9 6.5h4.2V2.3l-1.5 1.5A5.4 5.4 0 0 0 8 2.5z"/></svg></button>` +
         `<button data-a="dup" title="複製（Ctrl+D）" aria-label="複製"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><path d="M5 2h7a1 1 0 0 1 1 1v8h-1.2V3.2H5zm-2 3h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm0 1.2v6.6h6.6V6.2z"/></svg></button>` +
-        (p.type === 'RES' ? OHMS.map((o) => `<button class="ohm${(p.ohms ?? 220) === o ? ' on' : ''}" data-a="ohm" data-o="${o}" aria-label="阻值">${o >= 1000 ? o / 1000 + 'k' : o}</button>`).join('') : '') +
         (p.type === 'LED' ? LED_COLORS.map((c2) => `<button class="sw${p.color === c2 || (!p.color && c2 === LED_COLORS[0]) ? ' on' : ''}" data-a="led" data-c="${c2}" style="--c:${c2}" aria-label="LED 顏色"></button>`).join('') : '') +
-        `<button data-a="del" title="刪除（Delete）" aria-label="刪除"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><path d="M6 2h4l.5 1H13v1.2H3V3h2.5zM4 5h8l-.6 8.2a1 1 0 0 1-1 .9H5.6a1 1 0 0 1-1-.9z"/></svg></button>`;
+        `<button data-a="del" title="刪除（Delete）" aria-label="刪除"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><path d="M6 2h4l.5 1H13v1.2H3V3h2.5zM4 5h8l-.6 8.2a1 1 0 0 1-1 .9H5.6a1 1 0 0 1-1-.9z"/></svg></button>` + prop;
     } else {
       const w = b.wires.find((x) => x.id === sel!.id)!;
       const a = endPos(w.a), c = endPos(w.b), m = w.bend ?? defaultMid(a, c);
@@ -666,10 +667,10 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     };
     const ic = (t: PartType, c0: number) => mk(t, stripHole(0, c0, 4));
     ic('7404', 0); ic('7408', 8); ic('7432', 16);
-    const bat = mk('BAT', { x: WORLD_W + 44, y: 110 });
+    const bat = mk('BAT', { x: WORLD_W + 64, y: 120 });
     const swY = WORLD_H + 66; // 開關放在板外下方
     const sw = (oc: number, label: string) => mk('SW', { x: BX + oc * P, y: swY }, { label, v: 0 });
-    const sA = sw(1, 'A'), sB = sw(8, 'B'), sC = sw(11, 'C');
+    const sA = sw(1, 'A'), sB = sw(8, 'B'), sC = sw(15, 'C');
     mk('RES', stripHole(1, 23, 0), { ohms: 220 });
     mk('LED', stripHole(1, 28, 3), { label: 'F', color: LED_COLORS[0] });
     const W = (x: End, y: End, color: string) => b.wires.push({ id: nid++, a: x, b: y, color });
@@ -679,12 +680,12 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     const RED = '#e5484d', BLK = '#2b2f36';
     W({ p: bat.id, n: 0 }, R(0, 29), RED); W({ p: bat.id, n: 1 }, R(1, 29), BLK);
     for (const c0 of [0, 8, 16]) { W(H(stripHole(0, c0, 0)), R(0, c0), RED); W(j(c0 + 6), R(3, c0 + 6), BLK); }
-    for (const [s, oc, sig] of [[sA, 1, 0], [sB, 8, 9], [sC, 11, 12]] as const) {
+    for (const [s, oc, sig] of [[sA, 1, 0], [sB, 8, 11], [sC, 15, 8]] as const) {
       W({ p: s.id, n: 0 }, R(3, oc), BLK); W({ p: s.id, n: 2 }, R(2, oc + 2), RED);
       W({ p: s.id, n: 1 }, j(sig), oc === 1 ? '#2f81d8' : oc === 8 ? '#2e9e5b' : '#8e5bd8');
     }
-    W(j(0), j(8), '#2f81d8');       // A → AND1
-    W(j(1), j(11), '#e0a100');      // A' → AND2
+    W(j(0), j(12), '#2f81d8');      // A → AND2（與 A' 的線巢狀、不交叉）
+    W(j(1), j(9), '#e0a100');       // A' → AND1
     W(j(10), j(16), '#e5702f');     // AND1 → OR
     W(j(13), j(17), '#18a0a0');     // AND2 → OR
     W(j(18), j(23), RED);           // F → 電阻
@@ -693,9 +694,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     freshPart = -1;
     renderParts();
     renderOut();
-    const r = svg.getBoundingClientRect();
-    const k = Math.min(r.width / (WORLD_W + 190), r.height / (WORLD_H + 40));
-    animView({ k, x: (r.width - WORLD_W * k) / 2 - 0, y: (r.height - WORLD_H * k) / 2 });
+    animView(fitTarget());
   });
 
   renderParts();
