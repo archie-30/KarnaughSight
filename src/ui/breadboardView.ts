@@ -69,7 +69,7 @@ function partArt(p: Part): string {
       // 熄滅是暗紅，亮起時整顆變亮色（不加光暈）
       return `<path class="bb-wl led" d="M0 0V-7L4 -13V-24"/><path class="bb-wl led" d="M${P} 0V-10L${P - 4} -16V-24"/>` + // 兩腳從燈帽下方往外張開到接腳
         `<g class="bb-ledg" style="--c:${p.color ?? LED_COLORS[0]}"><rect class="bb-ledrim" x="-3" y="-26.5" width="${P + 6}" height="3.5" rx=".8"/>` +
-        `<path class="bb-dome" d="M-1.5 -26V-46a8.5 8.5 0 0 1 17 0v20z"/><rect class="bb-ledhi" x="1" y="-50" width="2.6" height="19" rx="1.3"/></g>`;
+        `<path class="bb-dome" d="M-1.5 -26V-39a8.5 8.5 0 0 1 17 0v13z"/><rect class="bb-ledhi" x="1" y="-43" width="2.6" height="13" rx="1.3"/></g>`;
     case 'RES': {
       const bs = bands(p.ohms ?? 220);
       return `<path class="bb-wl" d="M0 0H${4 * P}"/><rect class="bb-resb" x="${P * 1.1}" y="-4.2" width="${P * 1.8}" height="8.4" rx="4.2"/>${bs.map((c, i) => `<rect x="${P * 1.1 + 5 + i * 4.6}" y="-4.2" width="1.7" height="8.4" fill="${c}"/>`).join('')}`;
@@ -95,7 +95,7 @@ function partArt(p: Part): string {
 /** 零件外框（世界座標，未旋轉）：用來決定「符合畫面」的範圍 */
 function partBox(p: Part): { x0: number; y0: number; x1: number; y1: number } {
   if (p.type === 'BAT') return { x0: -78, y0: -124, x1: 80, y1: 16 };
-  if (p.type === 'LED') return { x0: -8, y0: -72, x1: P + 8, y1: 4 };
+  if (p.type === 'LED') return { x0: -8, y0: -64, x1: P + 8, y1: 4 };
   if (p.type === 'SW') return { x0: -10, y0: -40, x1: 2 * P + 10, y1: 4 };
   return { x0: -10, y0: -18, x1: 8 * P, y1: GAP + 6 };
 }
@@ -277,7 +277,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     let s = '';
     for (const p of b.parts) {
       const cls = `bb-part t-${isIC(p.type) ? 'ic' : p.type}${sel?.k === 'part' && sel.id === p.id ? ' sel' : ''}${freshPart === p.id ? ' bb-in' : ''}`;
-      const lab = p.label ? `<text class="bb-lab2" transform="rotate(${-p.rot})" x="${p.type === 'SW' ? P : p.type === 'LED' ? P / 2 : 0}" y="${p.type === 'LED' ? -60 : p.type === 'SW' ? -33 : -20}" text-anchor="middle">${p.label}</text>` : '';
+      const lab = p.label ? `<text class="bb-lab2" transform="rotate(${-p.rot})" x="${p.type === 'SW' ? P : p.type === 'LED' ? P / 2 : 0}" y="${p.type === 'LED' ? -53 : p.type === 'SW' ? -33 : -20}" text-anchor="middle">${p.label}</text>` : '';
       const pins = pinDefs(p.type).map((_, n) => `<circle class="bb-pin" data-pin="${p.id}:${n}" cx="${pinDefs(p.type)[n].dx}" cy="${pinDefs(p.type)[n].dy}" r="2.4"/>`).join('');
       // 電阻、LED 的腳：插進孔顯示深色方塊（看得出有對到格子），在板上卻沒插進孔顯示紅圈
       let ends = '';
