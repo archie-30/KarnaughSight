@@ -1,42 +1,120 @@
-// 麵包板電路模型與模擬（74 系列 IC、開關、LED、跳線）
-export type ICType = '7400' | '7402' | '7404' | '7408' | '7432' | '7486';
-
+// 麵包板電路：幾何（孔位、零件腳位）與模擬（74 系列 IC、開關、LED、電阻、電池、跳線）
+export const P = 14; // 孔距（世界座標）
 export const COLS = 30;
-export const IC_INFO: Record<ICType, { name: string; desc: string }> = {
-  '7400': { name: '7400', desc: '四組 NAND' },
-  '7402': { name: '7402', desc: '四組 NOR' },
-  '7404': { name: '7404', desc: '六組 NOT' },
-  '7408': { name: '7408', desc: '四組 AND' },
-  '7432': { name: '7432', desc: '四組 OR' },
-  '7486': { name: '7486', desc: '四組 XOR' },
-};
+export const BX = 34; // 第 0 欄的 x
+export const GAP = 3 * P; // 中央溝槽：e 列到 f 列的距離
+export const WORLD_W = 474;
+export const WORLD_H = 274;
+const TOP_Y = [63, 77, 91, 105, 119]; // 上半 a–e
+const BOT_Y = [161, 175, 189, 203, 217]; // 下半 f–j
+const RAIL_Y = [14, 28, 238, 252]; // 上＋、上−、下＋、下−
 
-/** 孔位：strip `s{半邊 0/1}-{欄}-{列 0..4}`；電源軌 `r{0..3}-{欄}`（0 上 +、1 上 −、2 下 +、3 下 −） */
+/** 孔位：`s{半邊 0/1}-{欄}-{列 0..4}` 或電源軌 `r{0..3}-{欄}`（0 上+、1 上−、2 下+、3 下−） */
 export type Hole = string;
 export const stripHole = (half: 0 | 1, col: number, row: number): Hole => `s${half}-${col}-${row}`;
 export const railHole = (rail: number, col: number): Hole => `r${rail}-${col}`;
-
-export interface IC { id: number; type: ICType; col: number }
-export interface Sw { id: number; label: string; hole: Hole; v: 0 | 1 }
-export interface Led { id: number; label: string; hole: Hole }
-export interface BWire { id: number; a: Hole; b: Hole }
-export interface Board { ics: IC[]; sws: Sw[]; leds: Led[]; wires: BWire[] }
-
-/** IC 腳位在哪個孔：1–7 在下排（f 列），8–14 在上排（e 列），缺口朝左 */
-export function pinHole(ic: IC, pin: number): Hole {
-  return pin <= 7 ? stripHole(1, ic.col + pin - 1, 0) : stripHole(0, ic.col + (14 - pin), 4);
+export function holePos(h: Hole): { x: number; y: number } {
+  const m = /^s(\d)-(\d+)-(\d)$/.exec(h);
+  if (m) return { x: BX + +m[2] * P, y: (m[1] === '0' ? TOP_Y : BOT_Y)[+m[3]] };
+  const r = /^r(\d)-(\d+)$/.exec(h)!;
+  return { x: BX + +r[2] * P, y: RAIL_Y[+r[1]] };
 }
-/** 同一欄、不被 IC 占用的鄰孔（方便在 IC 腳旁接線） */
-export function tapHole(h: Hole): Hole {
-  const [, half, col, row] = /^s(\d)-(\d+)-(\d)$/.exec(h)!.map(Number) as unknown as number[];
-  return stripHole(half as 0 | 1, col, half === 0 ? Math.max(0, row - 1) : Math.min(4, row + 1));
+export const ALL_HOLES: Hole[] = [];
+for (let c = 0; c < COLS; c++) {
+  for (let r = 0; r < 5; r++) ALL_HOLES.push(stripHole(0, c, r), stripHole(1, c, r));
+  for (let k = 0; k < 4; k++) ALL_HOLES.push(railHole(k, c));
+}
+export function holeName(h: Hole): string {
+  const m = /^s(\d)-(\d+)-(\d)$/.exec(h);
+  if (m) return `${'abcde'[+m[3]] ?? ''}${+m[2] + 1}`.replace(/^[a-e]/, (x) => (m[1] === '1' ? 'fghij'['abcde'.indexOf(x)] : x));
+  const r = /^r(\d)-(\d+)$/.exec(h)!;
+  return `${+r[1] % 2 === 0 ? '＋' : '－'} 電源軌`;
+}
+/** 同一欄、同半邊的另一個孔（方便在 IC 腳旁接線） */
+export function neighborHole(h: Hole): Hole {
+  const m = /^s(\d)-(\d+)-(\d)$/.exec(h)!;
+  const half = +m[1] as 0 | 1, col = +m[2], row = +m[3];
+  return stripHole(half, col, half === 0 ? (row > 0 ? row - 1 : row + 1) : row < 4 ? row + 1 : row - 1);
 }
 export const netKey = (h: Hole): string => {
   const m = /^s(\d)-(\d+)-\d$/.exec(h);
   if (m) return `c${m[1]}-${m[2]}`;
-  const r = /^r(\d)-\d+$/.exec(h)!;
-  return +r[1] % 2 === 0 ? 'VCC' : 'GND';
+  return `rail${+/^r(\d)/.exec(h)![1] % 2}`; // 上下電源軌同號相連
 };
+
+export type ICType = '7400' | '7402' | '7404' | '7408' | '7432' | '7486';
+export type PartType = ICType | 'LED' | 'RES' | 'SW' | 'BAT';
+export const IC_INFO: Record<ICType, { desc: string }> = {
+  '7400': { desc: '四組 NAND' }, '7402': { desc: '四組 NOR' }, '7404': { desc: '六組 NOT' },
+  '7408': { desc: '四組 AND' }, '7432': { desc: '四組 OR' }, '7486': { desc: '四組 XOR' },
+};
+export const isIC = (t: PartType): t is ICType => t in IC_INFO;
+
+export interface Part {
+  id: number; type: PartType; x: number; y: number; rot: 0 | 90 | 180 | 270;
+  label?: string; v?: 0 | 1; color?: string; ohms?: number;
+}
+export type End = { h: Hole } | { p: number; n: number };
+export interface BWire { id: number; a: End; b: End; color: string; bend?: { x: number; y: number } }
+export interface Board { parts: Part[]; wires: BWire[] }
+
+export interface PinDef { name: string; dx: number; dy: number }
+const IC_NAMES: Record<ICType, string[]> = {
+  '7400': ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'],
+  '7408': ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'],
+  '7432': ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'],
+  '7486': ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'],
+  '7402': ['1Y', '1A', '1B', '2Y', '2A', '2B', 'GND', '3A', '3B', '3Y', '4A', '4B', '4Y', 'VCC'],
+  '7404': ['1A', '1Y', '2A', '2Y', '3A', '3Y', 'GND', '4Y', '4A', '5Y', '5A', '6Y', '6A', 'VCC'],
+};
+/** 零件腳位（未旋轉、相對於零件原點） */
+export function pinDefs(t: PartType): PinDef[] {
+  if (isIC(t)) {
+    const out: PinDef[] = [];
+    for (let p = 1; p <= 14; p++) out.push({ name: `${p} · ${IC_NAMES[t][p - 1]}`, dx: p <= 7 ? (p - 1) * P : (14 - p) * P, dy: p <= 7 ? GAP : 0 });
+    return out;
+  }
+  switch (t) {
+    case 'LED': return [{ name: '陰極 (−)', dx: 0, dy: 0 }, { name: '陽極 (+)', dx: P, dy: 0 }];
+    case 'RES': return [{ name: '接腳 1', dx: 0, dy: 0 }, { name: '接腳 2', dx: 4 * P, dy: 0 }];
+    case 'SW': return [{ name: '左（撥到左時接 COM）', dx: 0, dy: 0 }, { name: 'COM（共同端）', dx: P, dy: 0 }, { name: '右（撥到右時接 COM）', dx: 2 * P, dy: 0 }];
+    default: return [{ name: '＋ 5V', dx: 0, dy: 0 }, { name: '－ GND', dx: 3 * P, dy: 0 }];
+  }
+}
+export function pinPos(p: Part, n: number): { x: number; y: number } {
+  const d = pinDefs(p.type)[n];
+  const a = (p.rot * Math.PI) / 180, c = Math.round(Math.cos(a)), s = Math.round(Math.sin(a));
+  return { x: p.x + d.dx * c - d.dy * s, y: p.y + d.dx * s + d.dy * c };
+}
+export function nearestHole(x: number, y: number, max: number, skip?: Set<Hole>): Hole | null {
+  let best: Hole | null = null, bd = max * max;
+  for (const h of ALL_HOLES) {
+    if (skip?.has(h)) continue;
+    const q = holePos(h), d = (q.x - x) ** 2 + (q.y - y) ** 2;
+    if (d < bd) { bd = d; best = h; }
+  }
+  return best;
+}
+/** 零件各腳插在哪個孔；只要有一隻腳沒對準孔就視為沒插上 */
+export function insertion(p: Part, taken?: Set<Hole>): (Hole | null)[] | null {
+  const hs: Hole[] = [];
+  for (let n = 0; n < pinDefs(p.type).length; n++) {
+    const q = pinPos(p, n);
+    const h = nearestHole(q.x, q.y, 2.5, taken);
+    if (!h || hs.includes(h)) return null;
+    hs.push(h);
+  }
+  return hs;
+}
+export function insertedHoles(b: Board): Map<number, Hole[]> {
+  const m = new Map<number, Hole[]>();
+  const taken = new Set<Hole>();
+  for (const p of b.parts) {
+    const hs = insertion(p, taken);
+    if (hs) { m.set(p.id, hs as Hole[]); hs.forEach((h) => taken.add(h!)); }
+  }
+  return m;
+}
 
 type Gate = { ins: number[]; out: number };
 const QUAD: Gate[] = [{ ins: [1, 2], out: 3 }, { ins: [4, 5], out: 6 }, { ins: [10, 9], out: 8 }, { ins: [13, 12], out: 11 }];
@@ -57,54 +135,60 @@ const fn = (t: ICType, a: number, b: number): number => {
 };
 
 export type Val = 0 | 1 | null;
+export type LedState = 'off' | 'on' | 'burnt' | 'unknown';
 export interface Sim {
-  net: (h: Hole) => Val;
-  leds: Map<number, Val>;
-  /** 沒接上電源的 IC id */
+  leds: Map<number, { v: Val; state: LedState }>;
   unpowered: number[];
   errors: string[];
 }
 
 export function simulate(b: Board, override?: Map<number, 0 | 1>): Sim {
-  // 併查集：欄、軌、跳線
+  const ins = insertedHoles(b);
   const parent = new Map<string, string>();
   const find = (x: string): string => {
     if (!parent.has(x)) parent.set(x, x);
-    let p = parent.get(x)!;
-    while (p !== parent.get(p)!) { parent.set(p, parent.get(parent.get(p)!)!); p = parent.get(p)!; }
-    return p;
+    let r = x;
+    while (parent.get(r) !== r) r = parent.get(r)!;
+    parent.set(x, r);
+    return r;
   };
-  const union = (a: string, b2: string) => { const ra = find(a), rb = find(b2); if (ra !== rb) parent.set(ra, rb); };
-  for (const w of b.wires) union(netKey(w.a), netKey(w.b));
-  const nk = (h: Hole) => find(netKey(h));
+  const union = (a: string, c: string) => { const ra = find(a), rc = find(c); if (ra !== rc) parent.set(ra, rc); };
+  const pinNode = (id: number, n: number): string => {
+    const hs = ins.get(id);
+    return hs ? netKey(hs[n]) : `p${id}:${n}`;
+  };
+  const endNode = (e: End): string => ('h' in e ? netKey(e.h) : pinNode(e.p, e.n));
+  for (const w of b.wires) union(endNode(w.a), endNode(w.b));
+  const resNets = new Set<string>();
+  for (const p of b.parts) {
+    if (p.type === 'RES') union(pinNode(p.id, 0), pinNode(p.id, 1));
+    if (p.type === 'SW') union(pinNode(p.id, 1), pinNode(p.id, (override?.get(p.id) ?? p.v ?? 0) ? 2 : 0));
+  }
+  for (const p of b.parts) if (p.type === 'RES') resNets.add(find(pinNode(p.id, 0)));
+  const base: [string, number][] = [];
   const errors: string[] = [];
-  const vcc = nk(railHole(0, 0)), gnd = nk(railHole(1, 0));
-  if (vcc === gnd) errors.push('電源（+）與地（−）被跳線短路了');
-
-  const unpowered: number[] = [];
+  for (const p of b.parts) if (p.type === 'BAT') base.push([find(pinNode(p.id, 0)), 1], [find(pinNode(p.id, 1)), 0]);
   const val = new Map<string, Val>();
   let conflict = false;
-  const drive = new Map<string, Set<number>>();
   const setDrivers = (list: [string, number][]) => {
-    drive.clear();
-    for (const [n, v] of list) { if (!drive.has(n)) drive.set(n, new Set()); drive.get(n)!.add(v); }
+    const d = new Map<string, Set<number>>();
+    for (const [n, v] of list) { if (!d.has(n)) d.set(n, new Set()); d.get(n)!.add(v); }
     val.clear();
     conflict = false;
-    for (const [n, s] of drive) { if (s.size > 1) conflict = true; val.set(n, s.size === 1 ? ([...s][0] as 0 | 1) : null); }
+    for (const [n, s] of d) { if (s.size > 1) conflict = true; val.set(n, s.size === 1 ? ([...s][0] as 0 | 1) : null); }
   };
-  const base: [string, number][] = [[vcc, 1], [gnd, 0]];
-  for (const s of b.sws) base.push([nk(s.hole), override?.get(s.id) ?? s.v]);
-  const powered = b.ics.filter((ic) => nk(pinHole(ic, 14)) === vcc && nk(pinHole(ic, 7)) === gnd);
-  for (const ic of b.ics) if (!powered.includes(ic)) unpowered.push(ic.id);
-
   setDrivers(base);
+  const baseVal = new Map(val);
+  const ics = b.parts.filter((p): p is Part & { type: ICType } => isIC(p.type));
+  const powered = ics.filter((ic) => baseVal.get(find(pinNode(ic.id, 13))) === 1 && baseVal.get(find(pinNode(ic.id, 6))) === 0);
+  const unpowered = ics.filter((ic) => !powered.includes(ic)).map((ic) => ic.id);
   for (let iter = 0; iter < 24; iter++) {
     const list = [...base];
     for (const ic of powered) {
       for (const g of GATES[ic.type]) {
-        const ins = g.ins.map((p) => val.get(nk(pinHole(ic, p))) ?? null);
-        if (ins.some((v) => v === null)) continue;
-        list.push([nk(pinHole(ic, g.out)), fn(ic.type, ins[0]!, ins[1] ?? 0)]);
+        const iv = g.ins.map((p) => val.get(find(pinNode(ic.id, p - 1))) ?? null);
+        if (iv.some((v) => v === null)) continue;
+        list.push([find(pinNode(ic.id, g.out - 1)), fn(ic.type, iv[0]!, iv[1] ?? 0)]);
       }
     }
     const prev = JSON.stringify([...val]);
@@ -112,27 +196,37 @@ export function simulate(b: Board, override?: Map<number, 0 | 1>): Sim {
     if (JSON.stringify([...val]) === prev) break;
     if (iter === 23) errors.push('電路沒有穩定（可能有回授迴圈）');
   }
-  if (conflict) errors.push('有兩個輸出接在同一條線上且電位不同（短路）');
-  const leds = new Map<number, Val>();
-  for (const l of b.leds) leds.set(l.id, val.get(nk(l.hole)) ?? null);
-  return { net: (h) => val.get(nk(h)) ?? null, leds, unpowered, errors };
+  if (conflict) errors.push('有兩個輸出（或電源與地）接在同一條線上且電位不同，短路了');
+  const leds = new Map<number, { v: Val; state: LedState }>();
+  for (const p of b.parts) {
+    if (p.type !== 'LED') continue;
+    const kn = find(pinNode(p.id, 0)), an = find(pinNode(p.id, 1));
+    const vk = val.get(kn) ?? null, va = val.get(an) ?? null;
+    if (va === null || vk === null) { leds.set(p.id, { v: null, state: 'unknown' }); continue; }
+    const lit = va === 1 && vk === 0;
+    const hasRes = resNets.has(an) || resNets.has(kn);
+    leds.set(p.id, { v: lit ? 1 : 0, state: lit ? (hasRes ? 'on' : 'burnt') : 'off' });
+  }
+  return { leds, unpowered, errors };
 }
 
-/** 逐一撥動所有開關，記錄 LED 輸出；只有輸出都確定時才成功 */
-export function derive(b: Board): { ok: boolean; error?: string; switches: Sw[]; leds: Led[]; rows: Val[][] } {
-  const switches = [...b.sws].sort((a, c) => a.label.localeCompare(c.label));
-  const leds = [...b.leds].sort((a, c) => a.label.localeCompare(c.label));
-  const fail = (error: string) => ({ ok: false, error, switches, leds, rows: [] as Val[][] });
-  if (!switches.length) return fail('請放至少一個輸入開關');
+/** 逐一撥動所有開關，記錄 LED 輸出 */
+export function derive(b: Board): { ok: boolean; error?: string; switches: Part[]; leds: Part[]; rows: Val[][]; burnt: boolean } {
+  const switches = b.parts.filter((p) => p.type === 'SW').sort((a, c) => (a.label ?? '').localeCompare(c.label ?? ''));
+  const leds = b.parts.filter((p) => p.type === 'LED').sort((a, c) => (a.label ?? '').localeCompare(c.label ?? ''));
+  const fail = (error: string) => ({ ok: false, error, switches, leds, rows: [] as Val[][], burnt: false });
+  if (!switches.length) return fail('請放至少一個撥動開關當輸入');
   if (!leds.length) return fail('請放一個 LED 當輸出');
   const k = switches.length;
   const rows: Val[][] = [];
+  let burnt = false;
   for (let m = 0; m < 1 << k; m++) {
     const ov = new Map<number, 0 | 1>(switches.map((s, i) => [s.id, ((m >> (k - 1 - i)) & 1) as 0 | 1]));
     const sim = simulate(b, ov);
     if (sim.errors.length) return fail(sim.errors[0]);
-    rows.push(leds.map((l) => sim.leds.get(l.id) ?? null));
+    rows.push(leds.map((l) => sim.leds.get(l.id)?.v ?? null));
+    if (leds.some((l) => sim.leds.get(l.id)?.state === 'burnt')) burnt = true;
   }
-  if (rows.some((r) => r.some((v) => v === null))) return fail('LED 的電位不明：請檢查電源（每顆 IC 的 14 腳接 +、7 腳接 −）、閘的輸入有沒有接好，以及 LED 有沒有接在閘的輸出上');
-  return { ok: true, switches, leds, rows };
+  if (rows.some((r) => r.some((v) => v === null))) return fail('LED 的電位不明：請檢查電池有沒有接到電源軌、每顆 IC 的 VCC 與 GND、閘的輸入有沒有接好，以及 LED 兩腳');
+  return { ok: true, switches, leds, rows, burnt };
 }
