@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toTruthTable } from './parser';
+import { countLiterals, parse, toTruthTable } from './parser';
 import { minimize, coverToString } from './qm';
 import { layoutFor, cellMinterm } from './kmap';
 
@@ -91,5 +91,13 @@ describe('合併來源', () => {
     const t = explain(values, vars.length);
     for (const it of t.rounds[1]) expect(it.pair).toBeTruthy();
     expect(t.rounds[0].every((it) => !it.pair)).toBe(true);
+  });
+});
+
+describe('countLiterals', () => {
+  it('counts variable occurrences', () => {
+    expect(countLiterals(parse("AB+A'C+BC"))).toBe(6);
+    expect(countLiterals(parse('A(B+C)'))).toBe(3);
+    expect(countLiterals(parse('1'))).toBe(0);
   });
 });

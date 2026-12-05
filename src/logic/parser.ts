@@ -97,6 +97,16 @@ export function parse(src: string): Expr {
   return e;
 }
 
+/** 式子中字面量（變數出現次數）的總數 */
+export function countLiterals(e: Expr): number {
+  switch (e.t) {
+    case 'const': return 0;
+    case 'var': return 1;
+    case 'not': return countLiterals(e.a);
+    default: return countLiterals(e.a) + countLiterals(e.b);
+  }
+}
+
 export function collectVars(e: Expr, acc = new Set<string>()): string[] {
   if (e.t === 'var') acc.add(e.name);
   else if (e.t === 'not') collectVars(e.a, acc);

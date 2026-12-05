@@ -313,3 +313,7 @@ body.is-dragging .col { min-height: 120px; }
 .ghost svg > * { visibility: hidden; }
 .ghost .cell.gone { visibility: visible; animation: cell-out 260ms var(--ease-accel, ease-in) both; animation-delay: calc(var(--k) * 6ms); transform-box: fill-box; transform-origin: center; }
 @keyframes cell-out { from { transform: none; opacity: 1; } to { transform: scale(0.7); opacity: 0; } }
+.simp { margin: 6px 0 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--text); }
+.simp:empty { display: none; }
+.simp .mono { font-family: var(--mono); color: var(--accent); }
+.simp .ok-t { color: var(--ok); }

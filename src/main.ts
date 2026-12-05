@@ -1,6 +1,6 @@
 import './style.css';
-import { ParseError, toTruthTable } from './logic/parser';
-import { coverToString, minimize, termLiterals, type Implicant } from './logic/qm';
+import { countLiterals, ParseError, parse, toTruthTable } from './logic/parser';
+import { coverToString, literalCount, minimize, termLiterals, type Implicant } from './logic/qm';
 import { renderKmap, GROUP_COLORS } from './ui/kmapView';
 import { renderCircuit } from './ui/circuitView';
 import { renderGateLegend } from './ui/gateLegend';
@@ -78,6 +78,7 @@ function shell() {
               <button id="clear" class="icon-btn" title="清除" aria-label="清除布林式">${ICON_CLEAR}</button>
             </div>
             <p id="err" class="err" role="alert"></p>
+            <div id="simp" class="simp" aria-live="polite"></div>
             <div class="row">
               <span class="hint">範例</span>
               ${EXAMPLES.map((e) => `<button class="chip btn-chip" data-ex="${esc(e)}">${esc(e)}</button>`).join('')}
@@ -171,6 +172,17 @@ function renderAll(focus?: { sel: string; m: string }) {
     $<HTMLInputElement>('#expr').value = text;
     $('#err').textContent = '';
   }
+  // 布林式欄位下方：輸入的式子是否還能化簡
+  const simp = $('#simp');
+  const hasErr = !!state.error;
+  if (src === 'expr' && !hasErr && state.expr.trim()) {
+    let typed = 0;
+    try { typed = countLiterals(parse(state.expr)); } catch { /* 已由錯誤提示處理 */ }
+    const best = isConst !== null ? 0 : res.cover.reduce((s, p) => s + literalCount(p, n), 0);
+    simp.innerHTML = typed > best
+      ? `<span>可再化簡：<b class="mono">${esc(text)}</b>（字面量 ${typed} → ${best}）</span><button id="use-simp" class="btn subtle">改用最簡式</button>`
+      : `<span class="ok-t">已是最簡</span>`;
+  } else simp.innerHTML = '';
   const simplifiedHtml = isConst !== null
     ? String(isConst)
     : res.cover.map((p, i) => `<span class="term g${i % GROUP_COLORS}t">${termHtml(p, vars)}</span>`).join('<span class="plus"> + </span>');
@@ -308,6 +320,14 @@ function bind() {
     if (state.expr.trim()) { applyExpr(); renderAll(); }
     $<HTMLInputElement>('#expr').focus();
   };
+  $('#p-expr').addEventListener('click', (e) => {
+    if (!(e.target as Element).closest('#use-simp')) return;
+    const text = coverToString(minimize(state.values, state.vars.length).cover, state.vars, state.values);
+    state.expr = text;
+    $<HTMLInputElement>('#expr').value = text;
+    applyExpr();
+    renderAll();
+  });
   $('#apply-expr').addEventListener('click', commitExpr);
   $('#expr').addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') { e.preventDefault(); commitExpr(); } });
   $('#p-res').addEventListener('click', (e) => {
