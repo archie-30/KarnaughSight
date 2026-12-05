@@ -1,9 +1,9 @@
 import {
-  ALL_HOLES, BX, COLS, GAP, setCols, P, WORLD_H, isRailCol, derive, holePos, IC_INFO, insertedHoles, insertion, isIC, pinDefs, pinPos, railHole, simulate, stripHole,
+  ALL_HOLES, BOARDS, BOARD_DY, BX, COLS, GAP, setCols, P, WORLD_H, isRailCol, derive, holePos, IC_INFO, insertedHoles, insertion, isIC, pinDefs, pinPos, railHole, simulate, stripHole,
   type BWire, type Board, type End, type Hole, type LedState, type Part, type PartType,
 } from '../logic/breadboard';
 import { coverToString, minimize } from '../logic/qm';
-import { autoBuild, type Lit } from '../logic/autoWire';
+import { autoBuild, type AutoResult, type Lit } from '../logic/autoWire';
 
 export interface BbHooks {
   getMain: () => { vars: string[]; values: number[] };
@@ -133,7 +133,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
             <button class="bb-pill" id="bb-run" aria-pressed="false"><svg class="bb-play" viewBox="0 0 16 16" width="13" height="13"><path id="bb-run-ic" d="M4 2.2v11.6L13.6 8z"/></svg><span id="bb-run-t">模擬</span></button>
           </div>
         </div>
-        <div class="bb-canvas" id="bb-canvas">
+        <div class="bb-canvas" id="bb-canvas"><div class="bb-busy" id="bb-busy" aria-hidden="true"><i></i></div>
           <svg id="bb-svg" class="bb-svg" role="application" aria-label="麵包板工作平面">
             <g id="bb-world"><g id="bb-static"></g><g id="bb-parts"></g><g id="bb-wires"></g><g id="bb-over"><g id="bb-guide"></g><g id="bb-tmpg"></g><g id="bb-hov"></g></g></g>
           </svg>
@@ -161,24 +161,26 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   // ---- 靜態：麵包板（欄數會隨「放到麵包板」變寬，所以做成函式） ----
   function drawStatic() {
     const L = BX - 22, Rr = BX + (COLS - 1) * P + 22;
-    let s = `<rect class="bb-board" x="${L - 6}" y="5" width="${Rr - L + 12}" height="${WORLD_H - 3}"/>`;
-    s += `<rect class="bb-groove" x="${L - 6}" y="131" width="${Rr - L + 12}" height="18"/>`;
+    let one = `<rect class="bb-board" x="${L - 6}" y="5" width="${Rr - L + 12}" height="269"/>`;
+    one += `<rect class="bb-groove" x="${L - 6}" y="131" width="${Rr - L + 12}" height="18"/>`;
     // 電源軌：每排 25 孔（5 孔一組），外側是 −（黑線）、內側是 ＋（紅線）；上下兩組各自獨立
     const rx0 = BX - 8, rx1 = BX + (COLS - 2) * P + 8;
-    for (const [y, c] of [[14, 'k'], [42, 'r'], [238, 'k'], [266, 'r']] as const) s += `<rect class="bb-line ${c}" x="${rx0}" y="${y - 0.6}" width="${rx1 - rx0}" height="1.2"/>`;
+    for (const [y, c] of [[14, 'k'], [42, 'r'], [238, 'k'], [266, 'r']] as const) one += `<rect class="bb-line ${c}" x="${rx0}" y="${y - 0.6}" width="${rx1 - rx0}" height="1.2"/>`;
     for (const [t, y, c] of [['−', 21, 'k'], ['+', 35, 'r'], ['−', 245, 'k'], ['+', 259, 'r']] as const)
-      for (const x of [L + 4, Rr - 4]) s += `<text class="bb-sign ${c}" x="${x}" y="${y + 3}" text-anchor="middle">${t}</text>`;
-    for (let c = 0; c < COLS; c++) for (const y of [52, 229]) s += `<text class="bb-lab" transform="translate(${BX + c * P} ${y}) rotate(-90)" text-anchor="middle" dy="1.8">${c + 1}</text>`;
+      for (const x of [L + 4, Rr - 4]) one += `<text class="bb-sign ${c}" x="${x}" y="${y + 3}" text-anchor="middle">${t}</text>`;
+    for (let c = 0; c < COLS; c++) for (const y of [52, 229]) one += `<text class="bb-lab" transform="translate(${BX + c * P} ${y}) rotate(-90)" text-anchor="middle" dy="1.8">${c + 1}</text>`;
     const rowLab = (l: string, y: number) => [L + 4, Rr - 4].map((x) => `<text class="bb-lab" transform="translate(${x} ${y}) rotate(-90)" text-anchor="middle" dy="1.8">${l}</text>`).join('');
-    'jihgf'.split('').forEach((l, i) => { s += rowLab(l, holePos(stripHole(0, 0, i)).y); });
-    'edcba'.split('').forEach((l, i) => { s += rowLab(l, holePos(stripHole(1, 0, i)).y); });
+    'jihgf'.split('').forEach((l, i) => { one += rowLab(l, holePos(stripHole(0, 0, i)).y); });
+    'edcba'.split('').forEach((l, i) => { one += rowLab(l, holePos(stripHole(1, 0, i)).y); });
     void isRailCol;
+    let s = '';
+    for (let k = 0; k < BOARDS; k++) s += `<g transform="translate(0 ${k * BOARD_DY})">${one}</g>`;
     for (const h of ALL_HOLES) { const q = holePos(h); s += `<circle class="bb-hole" cx="${q.x}" cy="${q.y}" r="1.75"/>`; }
     $<SVGGElement>('#bb-static').innerHTML = s;
   }
   drawStatic();
   /** 換板寬（同時重畫板子）；寬度沒變就不動 */
-  const useCols = (n: number) => { if (n !== COLS) { setCols(n); drawStatic(); } };
+  const useCols = (n: number, boards = 1) => { if (n !== COLS || boards !== BOARDS) { setCols(n, boards); drawStatic(); } };
 
   // ---- 座標 ----
   const applyView = () => world.setAttribute('transform', `translate(${view.x} ${view.y}) scale(${view.k})`);
@@ -192,7 +194,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   };
   function fitTarget() {
     const r = svg.getBoundingClientRect();
-    const boxes: { x0: number; y0: number; x1: number; y1: number }[] = [{ x0: BX - 30, y0: -8, x1: BX + (COLS - 1) * P + 30, y1: WORLD_H + 2 }];
+    const boxes: { x0: number; y0: number; x1: number; y1: number }[] = [{ x0: BX - 30, y0: -8, x1: BX + (COLS - 1) * P + 30, y1: WORLD_H + 2 }]; // WORLD_H 已含第 2 塊
     for (const p of b.parts) {
       const bx = partBox(p), q = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
       for (const [dx, dy] of [[bx.x0, bx.y0], [bx.x1, bx.y0], [bx.x0, bx.y1], [bx.x1, bx.y1]]) {
@@ -406,7 +408,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   }
 
   // ---- 復原／重做：每個動作存一份快照 ----
-  const snapB = () => JSON.stringify({ parts: b.parts, wires: b.wires, cols: COLS });
+  const snapB = () => JSON.stringify({ parts: b.parts, wires: b.wires, cols: COLS, boards: BOARDS });
   let curState = snapB();
   const undoS: string[] = [], redoS: string[] = [];
   let quietRec = false;
@@ -425,7 +427,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   function restore(st: string) {
     const o = JSON.parse(st) as Board;
     b.parts = o.parts; b.wires = o.wires;
-    useCols(o.cols ?? 30);
+    useCols(o.cols ?? 30, o.boards ?? 1);
     curState = st;
     if (sel && !(sel.k === 'part' ? b.parts.some((p) => p.id === sel!.id) : b.wires.some((w) => w.id === sel!.id))) sel = null;
     renderParts();
@@ -1093,8 +1095,24 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   let staging = 0;
   const endStage = () => { if (!staging) return; clearTimeout(staging); staging = 0; canvas.classList.remove('staging'); renderParts(); };
   canvas.addEventListener('pointerdown', endStage, true);
-  function place(n: number, terms: Lit[][]): string | null {
-    const r = autoBuild(n, terms, nid);
+  // 排線在背景執行（Web Worker）；計算中頂端有一條細的進度條，畫面照常可以拖曳縮放
+  let worker: Worker | null = null, jobId = 0;
+  const busyEl = $<HTMLElement>('#bb-busy');
+  function place(n: number, terms: Lit[][]) {
+    const id = ++jobId;
+    busyEl.classList.add('on');
+    msg.classList.remove('err');
+    msg.textContent = '正在排線…'; msg.classList.add('on');
+    window.clearTimeout((say as unknown as { t?: number }).t);
+    const done = (r: AutoResult) => { if (id !== jobId) return; busyEl.classList.remove('on'); apply(r); };
+    try {
+      worker ??= new Worker(new URL('../logic/autoWorker.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = (e: MessageEvent<{ id: number; r: AutoResult }>) => { if (e.data.id === id) done(e.data.r); };
+      worker.onerror = () => { worker = null; done(autoBuild(n, terms, nid)); };
+      worker.postMessage({ id, n, terms, startId: nid });
+    } catch { setTimeout(() => done(autoBuild(n, terms, nid)), 30); }
+  }
+  function apply(r: AutoResult): string | null {
     if (!r.ok) {
       msg.textContent = `沒辦法自動接線：${r.error}`;
       msg.classList.add('on', 'err');
@@ -1105,7 +1123,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     msg.classList.remove('err');
     if (wiring) cancelWire();
     endStage();
-    useCols(r.cols);
+    useCols(r.cols, r.boards);
     b.parts = r.board.parts; b.wires = r.board.wires; sel = null;
     nid = Math.max(nid, ...b.parts.map((q) => q.id + 1), ...b.wires.map((w) => w.id + 1));
     if (!hooks.reduced()) {
@@ -1127,6 +1145,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
 
   return {
     place,
+    busy: () => busyEl.classList.contains('on'),
     undo() { undo(); renderBar(); },
     redo() { redo(); renderBar(); },
     syncHist: () => renderBar(),

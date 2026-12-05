@@ -545,7 +545,7 @@ shell();
     const n = state.vars.length;
     const terms = minimize(state.values, n).cover.map((p) => termLiterals(p, n));
     show(1); ws.refresh();
-    setTimeout(() => ws.place(n, terms), reduced() ? 0 : 260);
+    ws.place(n, terms);
   });
   placeInk(false);
   addEventListener('resize', () => placeInk(false));

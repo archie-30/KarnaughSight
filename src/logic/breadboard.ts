@@ -5,49 +5,64 @@ export let COLS = 30;
 export const BX = 34; // 第 0 欄的 x
 export const GAP = 3 * P; // 中央溝槽：e 列到 f 列的距離
 export const WORLD_W = 474;
-export const WORLD_H = 272;
+/** 麵包板數量：平常 1 塊；電路太密時自動在下方加第 2 塊（板距 BOARD_DY） */
+export let BOARDS = 1;
+export const BOARD_DY = 300;
+/** 全部麵包板的總高（世界座標） */
+export let WORLD_H = 272;
 const TOP_Y = [63, 77, 91, 105, 119]; // 上半 a–e
 const BOT_Y = [161, 175, 189, 203, 217]; // 下半 f–j
 const RAIL_Y = [21, 35, 245, 259]; // 上−、上＋、下−、下＋（與 Tinkercad 相同）
 
 /** 孔位：`s{半邊 0/1}-{欄}-{列 0..4}` 或電源軌 `r{0..3}-{欄}`（0 上−、1 上＋、2 下−、3 下＋；偶數為−、奇數為＋） */
 export type Hole = string;
-export const stripHole = (half: 0 | 1, col: number, row: number): Hole => `s${half}-${col}-${row}`;
+/** half：0、1 是第 1 塊的上下半，2、3 是第 2 塊；rail：每塊 4 條，第 b 塊是 4b..4b+3 */
+export const stripHole = (half: number, col: number, row: number): Hole => `s${half}-${col}-${row}`;
 export const railHole = (rail: number, col: number): Hole => `r${rail}-${col}`;
+const posCache = new Map<Hole, { x: number; y: number }>();
 export function holePos(h: Hole): { x: number; y: number } {
+  let q = posCache.get(h);
+  if (!q) { q = holePos0(h); posCache.set(h, q); }
+  return q;
+}
+function holePos0(h: Hole): { x: number; y: number } {
   const m = /^s(\d)-(\d+)-(\d)$/.exec(h);
-  if (m) return { x: BX + +m[2] * P, y: (m[1] === '0' ? TOP_Y : BOT_Y)[+m[3]] };
+  if (m) return { x: BX + +m[2] * P, y: (+m[1] % 2 === 0 ? TOP_Y : BOT_Y)[+m[3]] + (+m[1] >> 1) * BOARD_DY };
   const r = /^r(\d)-(\d+)$/.exec(h)!;
-  return { x: BX + +r[2] * P, y: RAIL_Y[+r[1]] };
+  return { x: BX + +r[2] * P, y: RAIL_Y[+r[1] % 4] + (+r[1] >> 2) * BOARD_DY };
 }
 /** 電源軌 5 孔一組、組間空一欄（第 1–5、7–11、13–17… 欄），最後一欄沒有 */
 export const isRailCol = (c: number) => c < COLS - 1 && c % 6 !== 5;
 export const ALL_HOLES: Hole[] = [];
+let HX = new Float64Array(0), HY = new Float64Array(0);
 function buildHoles() {
   ALL_HOLES.length = 0;
+  posCache.clear();
   for (let c = 0; c < COLS; c++) {
-    for (let r = 0; r < 5; r++) ALL_HOLES.push(stripHole(0, c, r), stripHole(1, c, r));
-    if (isRailCol(c)) for (let k = 0; k < 4; k++) ALL_HOLES.push(railHole(k, c));
+    for (let h = 0; h < 2 * BOARDS; h++) for (let r = 0; r < 5; r++) ALL_HOLES.push(stripHole(h, c, r));
+    if (isRailCol(c)) for (let k = 0; k < 4 * BOARDS; k++) ALL_HOLES.push(railHole(k, c));
   }
+  HX = Float64Array.from(ALL_HOLES, (h) => holePos(h).x); HY = Float64Array.from(ALL_HOLES, (h) => holePos(h).y);
 }
 buildHoles();
 /** 換板子寬度（欄數） */
-export function setCols(n: number) {
-  if (n === COLS) return;
-  COLS = n;
+export function setCols(n: number, boards = 1) {
+  if (n === COLS && boards === BOARDS) return;
+  COLS = n; BOARDS = boards;
+  WORLD_H = 272 + (boards - 1) * BOARD_DY;
   buildHoles();
 }
 export function holeName(h: Hole): string {
   const m = /^s(\d)-(\d+)-(\d)$/.exec(h);
-  if (m) return `${(m[1] === '0' ? 'jihgf' : 'edcba')[+m[3]]}${+m[2] + 1}`;
+  if (m) return `${+m[1] >= 2 ? '第 2 塊 ' : ''}${(+m[1] % 2 === 0 ? 'jihgf' : 'edcba')[+m[3]]}${+m[2] + 1}`;
   const r = /^r(\d)-(\d+)$/.exec(h)!;
-  return `${+r[1] % 2 === 0 ? '－' : '＋'} 電源軌`;
+  return `${+r[1] >= 4 ? '第 2 塊 ' : ''}${+r[1] % 2 === 0 ? '－' : '＋'} 電源軌`;
 }
 /** 同一欄、同半邊的另一個孔（方便在 IC 腳旁接線） */
 export function neighborHole(h: Hole): Hole {
   const m = /^s(\d)-(\d+)-(\d)$/.exec(h)!;
-  const half = +m[1] as 0 | 1, col = +m[2], row = +m[3];
-  return stripHole(half, col, half === 0 ? (row > 0 ? row - 1 : row + 1) : row < 4 ? row + 1 : row - 1);
+  const half = +m[1], col = +m[2], row = +m[3];
+  return stripHole(half, col, half % 2 === 0 ? (row > 0 ? row - 1 : row + 1) : row < 4 ? row + 1 : row - 1);
 }
 export const netKey = (h: Hole): string => {
   const m = /^s(\d)-(\d+)-\d$/.exec(h);
@@ -69,7 +84,7 @@ export interface Part {
 }
 export type End = { h: Hole } | { p: number; n: number };
 export interface BWire { id: number; a: End; b: End; color: string; pts?: { x: number; y: number }[]; thick?: boolean }
-export interface Board { parts: Part[]; wires: BWire[]; cols?: number }
+export interface Board { parts: Part[]; wires: BWire[]; cols?: number; boards?: number }
 
 export interface PinDef { name: string; dx: number; dy: number }
 const IC_NAMES: Record<ICType, string[]> = {
@@ -103,10 +118,9 @@ export function pinPos(p: Part, n: number): { x: number; y: number } {
 }
 export function nearestHole(x: number, y: number, max: number, skip?: Set<Hole>): Hole | null {
   let best: Hole | null = null, bd = max * max;
-  for (const h of ALL_HOLES) {
-    if (skip?.has(h)) continue;
-    const q = holePos(h), d = (q.x - x) ** 2 + (q.y - y) ** 2;
-    if (d < bd) { bd = d; best = h; }
+  for (let i = 0; i < ALL_HOLES.length; i++) {
+    const dx = HX[i] - x, dy = HY[i] - y, d = dx * dx + dy * dy;
+    if (d < bd && !skip?.has(ALL_HOLES[i])) { bd = d; best = ALL_HOLES[i]; }
   }
   return best;
 }
