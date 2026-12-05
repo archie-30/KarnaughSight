@@ -117,3 +117,57 @@ export function coverToString(cover: Implicant[], vars: string[], values: number
   if (cover.length === 1 && termLiterals(cover[0], vars.length).length === 0) return '1';
   return cover.map((p) => termToString(p, vars)).join('+');
 }
+
+// ───────── 化簡過程（給介面顯示用） ─────────
+export interface TraceItem { value: number; mask: number; minterms: number[]; combined: boolean }
+export interface Trace {
+  on: number[];
+  dc: number[];
+  rounds: TraceItem[][]; // 第 k 輪的所有項（依含 1 的個數、值排序）
+  primes: { imp: Implicant; minterms: number[]; essential: boolean; chosen: boolean }[];
+  columns: number[]; // 質含項表的欄（只含必須覆蓋的最小項，不含任意項）
+  essentialColumns: Set<number>; // 只被一個質含項覆蓋的欄
+}
+
+export const implicantBits = (p: Implicant, n: number) =>
+  Array.from({ length: n }, (_, i) => { const b = n - 1 - i; return (p.mask >> b) & 1 ? '-' : String((p.value >> b) & 1); }).join('');
+
+export function explain(values: number[], n: number): Trace {
+  const on: number[] = [], dc: number[] = [];
+  values.forEach((v, m) => { if (v === 1) on.push(m); else if (v === 2) dc.push(m); });
+  const pop = (x: number) => { let c = 0; while (x) { c += x & 1; x >>= 1; } return c; };
+  const sortItems = (a: TraceItem[]) => a.sort((x, y) => pop(x.value) - pop(y.value) || x.value - y.value || x.mask - y.mask);
+  const rounds: TraceItem[][] = [];
+  let cur: TraceItem[] = sortItems([...on, ...dc].map((m) => ({ value: m, mask: 0, minterms: [m], combined: false })));
+  while (cur.length) {
+    rounds.push(cur);
+    const next = new Map<string, TraceItem>();
+    for (const a of cur) {
+      for (const b of cur) {
+        if (a.mask !== b.mask || pop(b.value) !== pop(a.value) + 1) continue;
+        const d = a.value ^ b.value;
+        if (d && (d & (d - 1)) === 0) {
+          const mask = a.mask | d, value = a.value & ~d;
+          const key = `${value}:${mask}`;
+          if (!next.has(key)) next.set(key, { value, mask, minterms: [...new Set([...a.minterms, ...b.minterms])].sort((x, y) => x - y), combined: false });
+          a.combined = true;
+          b.combined = true;
+        }
+      }
+    }
+    cur = sortItems([...next.values()]);
+  }
+  const min = minimize(values, n);
+  const chosenKeys = new Set(min.cover.map((p) => `${p.value}:${p.mask}`));
+  const essKeys = new Set(min.essential.map((p) => `${p.value}:${p.mask}`));
+  const primes = min.primes
+    .map((imp) => ({
+      imp,
+      minterms: [...on, ...dc].filter((m) => covers(imp, m)),
+      essential: essKeys.has(`${imp.value}:${imp.mask}`),
+      chosen: chosenKeys.has(`${imp.value}:${imp.mask}`),
+    }))
+    .sort((a, b) => a.imp.mask - b.imp.mask || a.imp.value - b.imp.value);
+  const essentialColumns = new Set(on.filter((m) => min.primes.filter((p) => covers(p, m)).length === 1));
+  return { on, dc, rounds, primes, columns: on, essentialColumns };
+}

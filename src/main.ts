@@ -3,6 +3,7 @@ import { ParseError, toTruthTable } from './logic/parser';
 import { coverToString, literalCount, minimize, termLiterals, type Implicant } from './logic/qm';
 import { renderKmap, GROUP_COLORS } from './ui/kmapView';
 import { renderCircuit } from './ui/circuitView';
+import { renderProcess } from './ui/processView';
 import { applyLayout, DUR_SMOOTH, EASE_SMOOTH, flip, initDrag, loadLayout, reduced } from './ui/dragLayout';
 
 const EXAMPLES = ["A'B+AB'", "AB+A'C+BC", "A(B+C)+A'B'", 'A^B^C', "ABC+ABD+CD'", "A'B+CDE+AE'"];
@@ -22,6 +23,10 @@ const state: State = { expr: "AB+A'C+BC", vars: [], values: [], source: 'expr', 
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+
+const ICON_CLEAR = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M3.4 2.3 8 6.9l4.6-4.6 1.1 1.1L9.1 8l4.6 4.6-1.1 1.1L8 9.1l-4.6 4.6-1.1-1.1L6.9 8 2.3 3.4z"/></svg>';
+const ICON_ENTER = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8.1 3.3 12.8 8l-4.7 4.7-.8-.8 3.3-3.4H2.5V7.5h8.1L7.3 4.1z"/></svg>';
+const ICON_CHEV = '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M4.2 5.8 8 9.6l3.8-3.8.9.9L8 11.4 3.3 6.7z"/></svg>';
 
 const H = (t: string) => `<h2><span class="grip" role="button" tabindex="0" title="按住拖動調整位置（或用方向鍵）" aria-label="拖動「${t}」區塊調整位置"></span>${t}</h2>`;
 
@@ -66,7 +71,8 @@ function shell() {
             <div class="card-head">${H('布林式')}<span class="badge" id="b-expr"></span></div>
             <div class="field">
               <input id="expr" type="text" spellcheck="false" autocomplete="off" aria-label="布林式" value="${esc(state.expr)}" placeholder="例如 AB+A'C+BC" />
-              <button id="clear" class="btn subtle" title="清除">清除</button>
+              <button id="apply-expr" class="icon-btn" title="以布林式為準（Enter）" aria-label="以布林式為準">${ICON_ENTER}</button>
+              <button id="clear" class="icon-btn" title="清除" aria-label="清除布林式">${ICON_CLEAR}</button>
             </div>
             <p id="err" class="err" role="alert"></p>
             <div class="row">
@@ -103,7 +109,8 @@ function shell() {
 let lastSig = '';
 let lastN = 0;
 let circTimer = 0;
-const CIRC_DELAY = 280; // 卡諾圖靜止多久後才更新電路圖（毫秒）
+let procOpen = true; // 「化簡過程」是否展開
+const CIRC_DELAY = 500; // 卡諾圖靜止多久後才更新電路圖（毫秒）
 
 /** 同一批 DOM 更新：其他區塊以 FLIP 平滑讓位，被更新區塊的高度也做動畫 */
 function batch(ids: string[], mutate: () => void) {
@@ -207,7 +214,11 @@ function renderAll(focus?: { sel: string; m: string }) {
         </div>
       </div>
       <div class="result" aria-live="polite"><span class="fx">F =</span> <span class="expr${resChanged ? ' flash' : ''}">${simplifiedHtml}</span></div>
-      <p class="meta">${n} 變數 · 最小項 Σm(${on.join(', ') || '—'})${dc.length ? ` · 任意項 d(${dc.join(', ')})` : ''}${isConst === null ? ` · ${res.cover.length} 個乘積項、${lits} 個字面量` : ''}</p>`;
+      <p class="meta">${n} 變數 · 最小項 Σm(${on.join(', ') || '—'})${dc.length ? ` · 任意項 d(${dc.join(', ')})` : ''}${isConst === null ? ` · ${res.cover.length} 個乘積項、${lits} 個字面量` : ''}</p>
+      <div class="proc">
+        <button class="proc-toggle" aria-expanded="${procOpen}" aria-controls="proc-body">${ICON_CHEV}<span>化簡過程</span><small>Quine–McCluskey，由程式逐步計算</small></button>
+        <div class="proc-body" id="proc-body" ${procOpen ? '' : 'hidden'}>${renderProcess(vars, values, `<span class="expr">${simplifiedHtml}</span>`)}</div>
+      </div>`;
     $('#copy')?.addEventListener('click', async (e) => {
       const b = e.currentTarget as HTMLButtonElement;
       try { await navigator.clipboard.writeText(`F = ${text}`); b.textContent = '已複製'; } catch { b.textContent = '複製失敗'; }
@@ -270,6 +281,23 @@ function bind() {
       applyExpr();
       renderAll();
     }, 100);
+  });
+  const commitExpr = () => {
+    clearTimeout(timer);
+    state.expr = $<HTMLInputElement>('#expr').value;
+    if (state.expr.trim()) { applyExpr(); renderAll(); }
+    $<HTMLInputElement>('#expr').focus();
+  };
+  $('#apply-expr').addEventListener('click', commitExpr);
+  $('#expr').addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') { e.preventDefault(); commitExpr(); } });
+  $('#p-res').addEventListener('click', (e) => {
+    const t = (e.target as Element).closest<HTMLElement>('.proc-toggle');
+    if (!t) return;
+    batch(['#p-res'], () => {
+      procOpen = !procOpen;
+      t.setAttribute('aria-expanded', String(procOpen));
+      $('#proc-body').hidden = !procOpen;
+    });
   });
   $('#clear').addEventListener('click', () => {
     state.expr = '';
