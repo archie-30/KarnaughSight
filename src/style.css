@@ -368,7 +368,7 @@ input.rolling::placeholder { color: transparent; }
 .bb-canvas { position: relative; padding: 0; overflow: hidden; background: #e9edf1; background-image: radial-gradient(rgba(0,0,0,.09) 1px, transparent 1px); background-size: 18px 18px; cursor: grab; }
 .bb-canvas.panning { cursor: grabbing; }
 .bb-svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; background: transparent; }
-.bb-hole { fill: url(#g-hole); }
+.bb-hole { fill: url(#g-hole); stroke: rgba(255,255,255,.7); stroke-width: .5; }
 .bb-lab, .bb-lab2 { font: 600 6px var(--mono); fill: #9a978c; pointer-events: none; }
 .bb-lab2 { font-size: 9px; fill: #fff; stroke: #333; stroke-width: 2.4px; paint-order: stroke; }
 .bb-sign { font: 700 9px var(--mono); pointer-events: none; }
@@ -443,3 +443,9 @@ input.rolling::placeholder { color: transparent; }
 .bb-note { margin: 4px 2px; font-size: 12px; color: var(--text-2); }
 .ws-err { margin: 6px 0 0; color: var(--err); font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .bb-in, .bb-draw, .bb-tabbody, .bb-item { animation: none; } .bb-sel, .bb-tip, .bb-msg, .bb-knob, .bb-tabthumb, .bb-dome { transition: none; } }
+
+.bb-dome2 { fill: url(#g-dome); pointer-events: none; }
+.bb-sel button.ohm { width: auto; padding: 0 7px; font: 600 12px var(--mono); }
+.bb-sel button.ohm.on { background: var(--accent); color: #fff; }
+.bb-run.on, .bb-run.on:hover { background: var(--err); color: #fff; }
+.bb-run.on:hover { filter: brightness(1.08); }

@@ -1,5 +1,5 @@
 import {
-  ALL_HOLES, BX, COLS, GAP, IC_INFO, P, WORLD_H, WORLD_W, derive, holeName, holePos, insertedHoles, insertion, isIC, neighborHole, pinDefs, pinPos, railHole, simulate, stripHole,
+  ALL_HOLES, BX, COLS, GAP, IC_INFO, P, WORLD_H, WORLD_W, derive, holeName, holePos, insertedHoles, insertion, isIC, pinDefs, pinPos, railHole, simulate, stripHole,
   type BWire, type Board, type End, type Hole, type LedState, type Part, type PartType,
 } from '../logic/breadboard';
 import { coverToString, minimize } from '../logic/qm';
@@ -13,6 +13,7 @@ export interface BbHooks {
 const NS = 'http://www.w3.org/2000/svg';
 const WIRE_COLORS = ['#e5484d', '#2f81d8', '#2e9e5b', '#e0a100', '#8e5bd8', '#2b2f36', '#e5702f'];
 const LED_COLORS = ['#e5484d', '#2e9e5b', '#e0a100', '#2f81d8'];
+const OHMS = [100, 220, 330, 1000, 4700, 10000];
 const SW_LABELS = 'ABCDE';
 const LED_LABELS = 'FGHJ';
 
@@ -48,14 +49,14 @@ function bands(ohms: number): string[] {
 function partArt(p: Part): string {
   const t = p.type;
   if (isIC(t)) {
-    let s = `<rect class="bb-icb" x="-7" y="4" width="${6 * P + 14}" height="${GAP - 8}" rx="3"/><path class="bb-notch" d="M-7 ${GAP / 2 - 5}a5 5 0 0 1 0 10"/><circle class="bb-dot" cx="1" cy="${GAP - 9}" r="1.6"/>`;
+    let s = `<rect class="bb-icb" x="-4" y="4" width="${6 * P + 8}" height="${GAP - 8}" rx="3"/><path class="bb-notch" d="M-4 ${GAP / 2 - 5}a5 5 0 0 1 0 10"/><circle class="bb-dot" cx="1" cy="${GAP - 9}" r="1.6"/>`;
     for (let i = 0; i < 7; i++) s += `<rect class="bb-leg" x="${i * P - 2}" y="-1" width="4" height="7" rx="1"/><rect class="bb-leg" x="${i * P - 2}" y="${GAP - 6}" width="4" height="7" rx="1"/>`;
     s += `<text class="bb-ict" x="${3 * P}" y="${GAP / 2 - 1}" text-anchor="middle">SN${t}N</text><text class="bb-icd" x="${3 * P}" y="${GAP / 2 + 9}" text-anchor="middle">${IC_INFO[t].desc}</text>`;
     return s;
   }
   switch (t) {
     case 'LED':
-      return `<path class="bb-wl" d="M0 0V-12"/><path class="bb-wl" d="M${P} 0V-14"/><path class="bb-ledbase" d="M-3 -12h${P + 6}v-4h-${P + 6}z"/><path class="bb-dome" d="M-3 -16a${(P + 6) / 2} 12 0 0 1 ${P + 6} 0z" style="--c:${p.color ?? LED_COLORS[0]}"/><path class="bb-shine" d="M1 -20q2-4 5-4"/>`;
+      return `<path class="bb-wl" d="M0 0V-12"/><path class="bb-wl" d="M${P} 0V-14"/><path class="bb-ledbase" d="M-3 -12h${P + 6}v-4h-${P + 6}z"/><path class="bb-dome" d="M-3 -16a${(P + 6) / 2} 12 0 0 1 ${P + 6} 0z" style="--c:${p.color ?? LED_COLORS[0]}"/><path class="bb-dome2" d="M-3 -16a${(P + 6) / 2} 12 0 0 1 ${P + 6} 0z"/><path class="bb-shine" d="M1 -20q2-4 5-4"/>`;
     case 'RES': {
       const bs = bands(p.ohms ?? 220);
       return `<path class="bb-wl" d="M0 0V-9H12"/><path class="bb-wl" d="M${4 * P} 0V-9H${4 * P - 12}"/><rect class="bb-resb" x="10" y="-15" width="${4 * P - 20}" height="12" rx="6"/>${bs.map((c, i) => `<rect x="${17 + i * 6.4}" y="-14.4" width="2.8" height="10.8" fill="${c}"/>`).join('')}`;
@@ -97,9 +98,9 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
             <linearGradient id="g-ic" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b4048"/><stop offset="1" stop-color="#1c1f24"/></linearGradient>
             <linearGradient id="g-leg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#cfd3da"/><stop offset=".5" stop-color="#f4f5f7"/><stop offset="1" stop-color="#a9aeb8"/></linearGradient>
             <linearGradient id="g-res" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1e0b8"/><stop offset="1" stop-color="#cdb078"/></linearGradient>
-            <linearGradient id="g-hole" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a4944"/><stop offset="1" stop-color="#8d8b83"/></linearGradient>
+            
             <linearGradient id="g-board" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbfaf7"/><stop offset="1" stop-color="#ecebe5"/></linearGradient>
-            <filter id="f-shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#2a2a28" flood-opacity=".22"/></filter>
+            <radialGradient id="g-hole" cx=".5" cy=".38" r=".62"><stop offset="0" stop-color="#2c2b28"/><stop offset=".7" stop-color="#5a5851"/><stop offset="1" stop-color="#b9b6ab"/></radialGradient><radialGradient id="g-dome" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></radialGradient><filter id="f-shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#2a2a28" flood-opacity=".22"/></filter>
             <filter id="f-pshadow" x="-20%" y="-30%" width="140%" height="180%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#000" flood-opacity=".35"/></filter>
           </defs>
           <g id="bb-world"><g id="bb-static"></g><g id="bb-parts"></g><g id="bb-wires"></g><g id="bb-over"><circle id="bb-ring" class="bb-ring" r="6"/></g></g>
@@ -136,7 +137,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     for (let c = 0; c < COLS; c++) if (c === 0 || (c + 1) % 5 === 0) s += `<text class="bb-lab" x="${BX + c * P}" y="52" text-anchor="middle">${c + 1}</text>`;
     'abcde'.split('').forEach((l, i) => (s += `<text class="bb-lab" x="${BX - 18}" y="${holePos(stripHole(0, 0, i)).y + 2.5}" text-anchor="middle">${l}</text>`));
     'fghij'.split('').forEach((l, i) => (s += `<text class="bb-lab" x="${BX - 18}" y="${holePos(stripHole(1, 0, i)).y + 2.5}" text-anchor="middle">${l}</text>`));
-    for (const h of ALL_HOLES) { const q = holePos(h); s += `<rect class="bb-hole" x="${q.x - 2.3}" y="${q.y - 2.3}" width="4.6" height="4.6" rx="1"/>`; }
+    for (const h of ALL_HOLES) { const q = holePos(h); s += `<circle class="bb-hole" cx="${q.x}" cy="${q.y}" r="2.7"/>`; }
     $<SVGGElement>('#bb-static').innerHTML = s;
   })();
 
@@ -150,12 +151,22 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     const r = svg.getBoundingClientRect(), cr = canvas.getBoundingClientRect();
     return { x: r.left - cr.left + view.x + x * view.k, y: r.top - cr.top + view.y + y * view.k };
   };
+  function fitTarget() {
+    const r = svg.getBoundingClientRect();
+    let x0 = 0, y0 = -6, x1 = WORLD_W, y1 = WORLD_H + 2;
+    for (const p of b.parts) {
+      for (let n = 0; n < pinDefs(p.type).length; n++) {
+        const q = pinPos(p, n);
+        x0 = Math.min(x0, q.x - 24); x1 = Math.max(x1, q.x + (p.type === "BAT" ? 30 : 24)); y0 = Math.min(y0, q.y - 60); y1 = Math.max(y1, q.y + 14);
+      }
+    }
+    const k = Math.min((r.width * 0.92) / (x1 - x0), (r.height * 0.92) / (y1 - y0));
+    return { k, x: (r.width - (x1 - x0) * k) / 2 - x0 * k, y: (r.height - (y1 - y0) * k) / 2 - y0 * k };
+  }
   function fit() {
     const r = svg.getBoundingClientRect();
     if (!r.width) return;
-    view.k = Math.min(r.width / (WORLD_W + 190), r.height / (WORLD_H + 40));
-    view.x = (r.width - WORLD_W * view.k) / 2 - 0;
-    view.y = (r.height - WORLD_H * view.k) / 2;
+    Object.assign(view, fitTarget());
     fitted = true;
     applyView();
     renderSelBar();
@@ -197,8 +208,11 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     (say as unknown as { t?: number }).t = window.setTimeout(() => msg.classList.remove('on'), 2200);
   };
   const defaultMid = (a: { x: number; y: number }, c: { x: number; y: number }) => {
-    const d = Math.hypot(a.x - c.x, a.y - c.y);
-    return { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 - Math.min(38, 6 + d * 0.22) };
+    const dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy) || 1;
+    let nx = -dy / d, ny = dx / d;
+    if (ny > 0 || (ny === 0 && nx < 0)) { nx = -nx; ny = -ny; }
+    const off = Math.min(16, 4 + d * 0.1);
+    return { x: (a.x + c.x) / 2 + nx * off, y: (a.y + c.y) / 2 + ny * off };
   };
   const wireD = (w: BWire, a = endPos(w.a), c = endPos(w.b)) => {
     const m = w.bend ?? defaultMid(a, c);
@@ -268,6 +282,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       pos = toScreen(c.x, c.y);
       html = `<button data-a="rot" title="旋轉（R）" aria-label="旋轉"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><path d="M8 2.5a5.5 5.5 0 1 0 5.2 7.3l-1.2-.4A4.2 4.2 0 1 1 8 3.8c1 0 1.9.4 2.6 1L9 6.5h4.2V2.3l-1.5 1.5A5.4 5.4 0 0 0 8 2.5z"/></svg></button>` +
         `<button data-a="dup" title="複製（Ctrl+D）" aria-label="複製"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><path d="M5 2h7a1 1 0 0 1 1 1v8h-1.2V3.2H5zm-2 3h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm0 1.2v6.6h6.6V6.2z"/></svg></button>` +
+        (p.type === 'RES' ? OHMS.map((o) => `<button class="ohm${(p.ohms ?? 220) === o ? ' on' : ''}" data-a="ohm" data-o="${o}" aria-label="阻值">${o >= 1000 ? o / 1000 + 'k' : o}</button>`).join('') : '') +
         (p.type === 'LED' ? LED_COLORS.map((c2) => `<button class="sw${p.color === c2 || (!p.color && c2 === LED_COLORS[0]) ? ' on' : ''}" data-a="led" data-c="${c2}" style="--c:${c2}" aria-label="LED 顏色"></button>`).join('') : '') +
         `<button data-a="del" title="刪除（Delete）" aria-label="刪除"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><path d="M6 2h4l.5 1H13v1.2H3V3h2.5zM4 5h8l-.6 8.2a1 1 0 0 1-1 .9H5.6a1 1 0 0 1-1-.9z"/></svg></button>`;
     } else {
@@ -295,6 +310,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     else if (a === 'rot') rotateSel();
     else if (a === 'dup') dupSel();
     else if (a === 'col' && sel.k === 'wire') { b.wires.find((w) => w.id === sel!.id)!.color = btn.dataset.c!; renderWires(); renderSelBar(); }
+    else if (a === 'ohm' && sel.k === 'part') { partOf(sel.id).ohms = +btn.dataset.o!; renderParts(); }
     else if (a === 'led' && sel.k === 'part') { partOf(sel.id).color = btn.dataset.c!; renderParts(); }
   });
 
@@ -532,9 +548,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   $('#bb-zin').addEventListener('click', () => { const r = svg.getBoundingClientRect(); zoomAt(1.25, r.left + r.width / 2, r.top + r.height / 2); });
   $('#bb-zout').addEventListener('click', () => { const r = svg.getBoundingClientRect(); zoomAt(0.8, r.left + r.width / 2, r.top + r.height / 2); });
   $('#bb-fit').addEventListener('click', () => {
-    const r = svg.getBoundingClientRect();
-    const k = Math.min(r.width / (WORLD_W + 190), r.height / (WORLD_H + 40));
-    animView({ k, x: (r.width - WORLD_W * k) / 2, y: (r.height - WORLD_H * k) / 2 });
+    animView(fitTarget());
   });
   $('#bb-run').addEventListener('click', () => {
     running = !running;
@@ -650,33 +664,32 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       b.parts.push(p);
       return p;
     };
-    const n = mk('7404', stripHole(0, 0, 4)), a = mk('7408', stripHole(0, 7, 4)), o = mk('7432', stripHole(0, 14, 4));
-    const bat = mk('BAT', { x: WORLD_W + 36, y: 150 });
-    const sA = mk('SW', stripHole(0, 21, 0), { label: 'A', v: 0 }), sB = mk('SW', stripHole(0, 24, 0), { label: 'B', v: 0 }), sC = mk('SW', stripHole(0, 27, 0), { label: 'C', v: 0 });
-    const res = mk('RES', stripHole(1, 22, 2), { ohms: 220 });
-    const led = mk('LED', stripHole(1, 27, 3), { label: 'F', color: LED_COLORS[0] });
+    const ic = (t: PartType, c0: number) => mk(t, stripHole(0, c0, 4));
+    ic('7404', 0); ic('7408', 8); ic('7432', 16);
+    const bat = mk('BAT', { x: WORLD_W + 44, y: 110 });
+    const swY = WORLD_H + 66; // 開關放在板外下方
+    const sw = (oc: number, label: string) => mk('SW', { x: BX + oc * P, y: swY }, { label, v: 0 });
+    const sA = sw(1, 'A'), sB = sw(8, 'B'), sC = sw(11, 'C');
+    mk('RES', stripHole(1, 23, 0), { ohms: 220 });
+    mk('LED', stripHole(1, 28, 3), { label: 'F', color: LED_COLORS[0] });
     const W = (x: End, y: End, color: string) => b.wires.push({ id: nid++, a: x, b: y, color });
     const H = (h: Hole): End => ({ h });
-    W({ p: bat.id, n: 0 }, H(railHole(0, 29)), '#e5484d'); W({ p: bat.id, n: 1 }, H(railHole(1, 29)), '#2b2f36');
-    [n, a, o].forEach((ic, i) => {
-      W(H(neighborHole(stripHole(0, ic.x === at(stripHole(0, 0, 4)).x ? 0 : ic.x === at(stripHole(0, 7, 4)).x ? 7 : 14, 4))), H(railHole(0, i * 7 + 1)), '#e5484d');
-      W(H(neighborHole(stripHole(1, (i * 7) + 6, 0))), H(railHole(1, i * 7 + 5)), '#2b2f36');
-    });
-    for (const [s, c, col] of [[sA, 21, '#2f81d8'], [sB, 24, '#2e9e5b'], [sC, 27, '#8e5bd8']] as const) {
-      void s;
-      W(H(stripHole(0, c, 2)), H(railHole(1, c + 1)), '#2b2f36');
-      W(H(stripHole(0, c + 2, 2)), H(railHole(0, c + 1)), '#e5484d');
-      void col;
+    const j = (c: number): End => H(stripHole(1, c, 4));
+    const R = (k: number, c: number): End => H(railHole(k, c));
+    const RED = '#e5484d', BLK = '#2b2f36';
+    W({ p: bat.id, n: 0 }, R(0, 29), RED); W({ p: bat.id, n: 1 }, R(1, 29), BLK);
+    for (const c0 of [0, 8, 16]) { W(H(stripHole(0, c0, 0)), R(0, c0), RED); W(j(c0 + 6), R(3, c0 + 6), BLK); }
+    for (const [s, oc, sig] of [[sA, 1, 0], [sB, 8, 9], [sC, 11, 12]] as const) {
+      W({ p: s.id, n: 0 }, R(3, oc), BLK); W({ p: s.id, n: 2 }, R(2, oc + 2), RED);
+      W({ p: s.id, n: 1 }, j(sig), oc === 1 ? '#2f81d8' : oc === 8 ? '#2e9e5b' : '#8e5bd8');
     }
-    const pin = (c0: number, p: number): Hole => neighborHole(stripHole(p <= 7 ? 1 : 0, c0 + (p <= 7 ? p - 1 : 14 - p), p <= 7 ? 0 : 4));
-    W(H(stripHole(0, 22, 3)), H(pin(0, 1)), '#2f81d8'); W(H(stripHole(0, 22, 3)), H(pin(7, 1)), '#2f81d8');
-    W(H(stripHole(0, 25, 3)), H(pin(7, 2)), '#2e9e5b');
-    W(H(pin(0, 2)), H(pin(7, 4)), '#e0a100');
-    W(H(stripHole(0, 28, 3)), H(pin(7, 5)), '#8e5bd8');
-    W(H(pin(7, 3)), H(pin(14, 1)), '#e5702f'); W(H(pin(7, 6)), H(pin(14, 2)), '#18a0a0');
-    W(H(pin(14, 3)), H(stripHole(1, 22, 4)), '#e5484d');
-    W(H(stripHole(1, 26, 4)), H(stripHole(1, 28, 3)), '#2f81d8'); W(H(stripHole(1, 27, 4)), H(railHole(1, 28)), '#2b2f36');
-    void res; void led;
+    W(j(0), j(8), '#2f81d8');       // A → AND1
+    W(j(1), j(11), '#e0a100');      // A' → AND2
+    W(j(10), j(16), '#e5702f');     // AND1 → OR
+    W(j(13), j(17), '#18a0a0');     // AND2 → OR
+    W(j(18), j(23), RED);           // F → 電阻
+    W(j(27), j(29), '#e0a100');     // 電阻 → LED 陽極
+    W(j(28), R(3, 28), BLK);        // LED 陰極 → GND
     freshPart = -1;
     renderParts();
     renderOut();

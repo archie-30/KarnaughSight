@@ -39,7 +39,7 @@ export function neighborHole(h: Hole): Hole {
 export const netKey = (h: Hole): string => {
   const m = /^s(\d)-(\d+)-\d$/.exec(h);
   if (m) return `c${m[1]}-${m[2]}`;
-  return `rail${/^r(\d)/.exec(h)![1]}`;
+  return `rail${+/^r(\d)/.exec(h)![1] % 2}`; // 上下電源軌同號相連
 };
 
 export type ICType = '7400' | '7402' | '7404' | '7408' | '7432' | '7486';
