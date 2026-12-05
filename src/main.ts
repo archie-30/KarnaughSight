@@ -78,7 +78,7 @@ function shell() {
           <section class="card panel reveal" id="p-expr" style="--d:0">
             <div class="card-head">${H('布林式')}<span class="badge" id="b-expr"></span></div>
             <div class="field">
-              <input id="expr" type="text" spellcheck="false" autocomplete="off" aria-label="布林式" value="${esc(state.expr)}" placeholder="例如 AB+A'C+BC" />
+              <input id="expr" type="text" spellcheck="false" autocomplete="off" aria-label="布林式" value="${esc(state.expr)}" placeholder="輸入布林式" />
               <button id="apply-expr" class="icon-btn" title="以布林式為準（Enter）" aria-label="以布林式為準">${ICON_ENTER}</button>
               <button id="clear" class="icon-btn" title="清除" aria-label="清除布林式">${ICON_CLEAR}</button>
             </div>
@@ -191,6 +191,21 @@ function goHist(d: number) {
   pendingAnim = false;
   restoring = false;
   syncHistBtns();
+}
+
+/** 展開／收合：高度、透明度與位移同步過渡（開與關都有動畫） */
+function expand(el: HTMLElement, open: boolean) {
+  el.getAnimations().forEach((a) => a.cancel());
+  if (reduced()) { el.hidden = !open; return; }
+  if (open) el.hidden = false;
+  const h = el.offsetHeight;
+  const shut = { height: '0px', opacity: 0, transform: 'translateY(-10px)' };
+  const full = { height: `${h}px`, opacity: 1, transform: 'none' };
+  el.style.overflow = 'hidden';
+  el.animate(open ? [shut, full] : [full, shut], { duration: DUR_SMOOTH, easing: EASE_SMOOTH }).finished.then(
+    () => { el.style.overflow = ''; if (!open) el.hidden = true; },
+    () => { el.style.overflow = ''; },
+  );
 }
 
 function renderAll(focus?: { sel: string; m: string }) {
@@ -393,14 +408,9 @@ function bind() {
   $('#p-circ').addEventListener('click', (e) => {
     const t = (e.target as Element).closest<HTMLElement>('#gate-help');
     if (!t) return;
-    batch(['#p-circ'], () => {
-      gateOpen = !gateOpen;
-      t.setAttribute('aria-expanded', String(gateOpen));
-      const gb = $('#gate-body');
-      gb.classList.remove('show');
-      gb.hidden = !gateOpen;
-      if (gateOpen) { void gb.offsetWidth; gb.classList.add('show'); } // 卡片逐張彈出
-    });
+    gateOpen = !gateOpen;
+    t.setAttribute('aria-expanded', String(gateOpen));
+    expand($('#gate-body'), gateOpen);
   });
   $('#clear').addEventListener('click', () => {
     state.expr = '';
