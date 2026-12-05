@@ -205,7 +205,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       let x = (r.width - (x1 - x0) * k) / 2 - x0 * k;
       const y = (r.height - (y1 - y0) * k) / 2 - y0 * k;
       // 上方會碰到檢查器的零件，右緣要在檢查器左邊
-      const over = Math.max(0, ...boxes.filter((q) => q.y0 * k + y < IH).map((q) => q.x1 * k + x - (r.width - IW)));
+      const over = Math.max(0, ...boxes.slice(1).filter((q) => q.y0 * k + y < IH).map((q) => q.x1 * k + x - (r.width - IW)));
       const room = x0 * k + x - 12; // 左邊還能讓出的空間
       if (over <= room) { x -= over; return { k, x, y }; }
     }
