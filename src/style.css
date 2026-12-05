@@ -296,6 +296,9 @@ body.is-dragging .col { min-height: 120px; }
 .gate-note { margin: 8px 0 0; font-size: 12px; color: var(--text-2); }
 .err { font-size: 12px; min-height: 0; margin: 4px 0 0; }
 .err:empty { display: none; }
+/* 錯誤小字與「可再化簡」提示共用一格，先預留高度，出現時下面的卡片不會被擠動 */
+.msg-slot { min-height: 34px; margin-top: 4px; display: flex; align-items: center; }
+.msg-slot .err, .msg-slot .simp { margin: 0; }
 @keyframes line-in { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .proc-body.show :is(.step-no, h3, .eq, .round-t, .lead-p, .result, p) { animation: none; } }
 /* 變數減少：被移除的格子縮小淡出 */

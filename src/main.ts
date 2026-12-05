@@ -83,8 +83,7 @@ function shell() {
               <button id="apply-expr" class="icon-btn" title="以布林式為準（Enter）" aria-label="以布林式為準">${ICON_ENTER}</button>
               <button id="clear" class="icon-btn" title="清除" aria-label="清除布林式">${ICON_CLEAR}</button>
             </div>
-            <p id="err" class="err" role="alert"></p>
-            <div id="simp" class="simp" aria-live="polite"></div>
+            <div class="msg-slot"><p id="err" class="err" role="alert"></p><div id="simp" class="simp" aria-live="polite"></div></div>
             <div class="row">
               <span class="hint">範例</span>
               ${EXAMPLES.map((e) => `<button class="chip btn-chip" data-ex="${esc(e)}">${esc(e)}</button>`).join('')}
