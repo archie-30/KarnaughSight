@@ -289,8 +289,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
           const wired = b.wires.some((w) => [w.a, w.b].some((e) => 'p' in e && e.p === p.id && e.n === n));
           const touch = b.parts.some((o) => o.id !== p.id && pinDefs(o.type).some((_, m) => !insMap.get(o.id)?.[m] && Math.hypot(pinPos(o, m).x - wp.x, pinPos(o, m).y - wp.y) < 2));
           // 腳對腳接上：綠色接點；什麼都沒接：紅色虛線圈
-          if (touch) ends += `<circle class="bb-joint" cx="${d.dx}" cy="${d.dy}" r="2.6"/>`;
-          else if (!wired) ends += `<circle class="bb-pinout" cx="${d.dx}" cy="${d.dy}" r="3"/>`;
+          if (touch) ends += `<circle class="bb-joint" cx="${d.dx}" cy="${d.dy}" r="2.2"/>`;
+          else if (!wired) ends += `<circle class="bb-pinout" cx="${d.dx}" cy="${d.dy}" r="1.9"/>`;
         });
       }
       s += `<g class="${cls}" data-part="${p.id}" transform="translate(${p.x} ${p.y}) rotate(${p.rot})"><g class="bb-art">${partArt(p)}</g>${ends}${lab}${pins}</g>`;
