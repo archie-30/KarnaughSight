@@ -285,8 +285,12 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
         const hs = insMap.get(p.id);
         pinDefs(p.type).forEach((d, n) => {
           const wp = pinPos(p, n);
-          if (hs?.[n]) ends += `<rect class="bb-pinin" x="${d.dx - 2.3}" y="${d.dy - 2.3}" width="4.6" height="4.6" rx=".8"/>`;
-          else if (wp.x > BX - 24 && wp.x < BX + (COLS - 1) * P + 24 && wp.y > 4 && wp.y < WORLD_H + 2) ends += `<circle class="bb-pinout" cx="${d.dx}" cy="${d.dy}" r="3"/>`;
+          if (hs?.[n]) { ends += `<rect class="bb-pinin" x="${d.dx - 2.3}" y="${d.dy - 2.3}" width="4.6" height="4.6" rx=".8"/>`; return; }
+          const wired = b.wires.some((w) => [w.a, w.b].some((e) => 'p' in e && e.p === p.id && e.n === n));
+          const touch = b.parts.some((o) => o.id !== p.id && pinDefs(o.type).some((_, m) => !insMap.get(o.id)?.[m] && Math.hypot(pinPos(o, m).x - wp.x, pinPos(o, m).y - wp.y) < 2));
+          // 腳對腳接上：綠色接點；什麼都沒接：紅色虛線圈
+          if (touch) ends += `<circle class="bb-joint" cx="${d.dx}" cy="${d.dy}" r="2.6"/>`;
+          else if (!wired) ends += `<circle class="bb-pinout" cx="${d.dx}" cy="${d.dy}" r="3"/>`;
         });
       }
       s += `<g class="${cls}" data-part="${p.id}" transform="translate(${p.x} ${p.y}) rotate(${p.rot})"><g class="bb-art">${partArt(p)}</g>${ends}${lab}${pins}</g>`;
@@ -399,6 +403,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   let curState = snapB();
   const undoS: string[] = [], redoS: string[] = [];
   let quietRec = false;
+  /** 只有被撥動的那一顆播滑動動畫（其他重繪不動） */
+  const flip = (q: string) => gParts.querySelector(q)?.classList.add('flip');
   function record() {
     const now = snapB();
     if (quietRec) { quietRec = false; curState = now; return; }
@@ -503,22 +509,37 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     const a = (r * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
     return { x: dx * c - dy * s, y: dx * s + dy * c };
   };
-  function snapOrigin(p: Part, ox: number, oy: number): { x: number; y: number } {
-    if (p.rot % 90) return { x: ox, y: oy }; // 斜放不吸附
-    const d0 = rot(pinDefs(p.type)[0].dx, pinDefs(p.type)[0].dy, p.rot);
-    const h = nearestHoleLocal(ox + d0.x, oy + d0.y, 9);
-    if (!h) return { x: ox, y: oy };
-    const q = holePos(h);
-    const cand = { x: q.x - d0.x, y: q.y - d0.y };
-    const taken = occupied(p.id);
-    const test: Part = { ...p, x: cand.x, y: cand.y };
-    return insertion(test, taken) ? cand : { x: ox, y: oy };
-  }
-  const nearestHoleLocal = (x: number, y: number, max: number): Hole | null => {
-    let best: Hole | null = null, bd = max * max;
-    for (const h of ALL_HOLES) { const q = holePos(h), d = (q.x - x) ** 2 + (q.y - y) ** 2; if (d < bd) { bd = d; best = h; } }
-    return best;
+  /** 其他零件沒插進孔的腳（可讓電阻／LED 的腳吸過去對接） */
+  const freePins = (except: number): { id: number; n: number; q: { x: number; y: number } }[] => {
+    const ins = insertedHoles(b), out: { id: number; n: number; q: { x: number; y: number } }[] = [];
+    for (const o of b.parts) if (o.id !== except) pinDefs(o.type).forEach((_, n) => { if (!ins.get(o.id)?.[n]) out.push({ id: o.id, n, q: pinPos(o, n) }); });
+    return out;
   };
+  let snapPin: { x: number; y: number } | null = null; // 拖曳時吸到的別人接腳（畫提示用）
+  /** 拖零件：任何一隻腳靠近孔或別的零件接腳（約 0.7 格內）就吸過去 */
+  function snapOrigin(p: Part, ox: number, oy: number): { x: number; y: number } {
+    snapPin = null;
+    const R = 10, taken = occupied(p.id), loose = p.type === 'LED' || p.type === 'RES' || p.type === 'BAT';
+    const pins = loose ? freePins(p.id) : [];
+    let best: { x: number; y: number; d: number; pin: { x: number; y: number } | null } | null = null;
+    pinDefs(p.type).forEach((_, n) => {
+      const d0 = rot(pinDefs(p.type)[n].dx, pinDefs(p.type)[n].dy, p.rot);
+      const wx = ox + d0.x, wy = oy + d0.y;
+      const consider = (q: { x: number; y: number }, pin: { x: number; y: number } | null) => {
+        const d = Math.hypot(q.x - wx, q.y - wy);
+        if (d > R || (best && d >= best.d)) return;
+        const cand = { x: q.x - d0.x, y: q.y - d0.y };
+        if (!pin && !insertion({ ...p, ...cand }, taken)) return;
+        best = { ...cand, d, pin };
+      };
+      if (p.rot % 90 === 0) for (const h of ALL_HOLES) { if (taken.has(h)) continue; const q = holePos(h); if (Math.abs(q.x - wx) <= R && Math.abs(q.y - wy) <= R) consider(q, null); }
+      for (const fp of pins) consider(fp.q, fp.q);
+    });
+    if (!best) return { x: ox, y: oy };
+    const bb = best as { x: number; y: number; pin: { x: number; y: number } | null };
+    snapPin = bb.pin;
+    return { x: bb.x, y: bb.y };
+  }
 
   // ---- 互動 ----
   type Pt = { x: number; y: number };
@@ -759,6 +780,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       rotAnchor = null;
       renderParts();
       showPlace(p);
+      if (snapPin) gHov.innerHTML += `<circle class="bb-snapring" cx="${snapPin.x}" cy="${snapPin.y}" r="5"/>`;
     } else if (drag.k === 'seg') {
       if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) return;
       const sd = drag;
@@ -819,10 +841,10 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     } else if (d.k === 'part') {
       gHov.innerHTML = '';
       const p = partOf(d.id);
-      if (!d.moved && p.type === 'SW') { p.v = p.v ? 0 : 1; quietRec = true; renderParts(); renderOut(); return; }
+      if (!d.moved && p.type === 'SW') { p.v = p.v ? 0 : 1; quietRec = true; renderParts(); flip(`[data-part="${p.id}"] .bb-knob`); renderOut(); return; }
       if (!d.moved && p.type === 'DIP' && p.rot === 0) {
         const k = Math.round((w.x - p.x) / P);
-        if (k >= 0 && k < 4 && w.y > p.y + 6 && w.y < p.y + GAP - 6) { p.bits = (p.bits ?? 0) ^ (1 << k); quietRec = true; renderParts(); renderOut(); return; }
+        if (k >= 0 && k < 4 && w.y > p.y + 6 && w.y < p.y + GAP - 6) { p.bits = (p.bits ?? 0) ^ (1 << k); quietRec = true; renderParts(); flip(`[data-part="${p.id}"] .bb-slide[data-k="${k}"]`); renderOut(); return; }
       }
       if (d.fromPanel && !inCanvas(e)) {
         // 放在面板上：改放到畫面中央
