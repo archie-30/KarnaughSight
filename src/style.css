@@ -36,7 +36,8 @@ body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--font); -w
 code { font-family: var(--mono); background: var(--card-2); padding: 0 4px; border-radius: 4px; }
 
 /* 標題列 */
-.titlebar { height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 16px; background: var(--title); border-bottom: 1px solid var(--stroke); position: sticky; top: 0; z-index: 5; }
+.titlebar { height: 48px; display: flex; align-items: stretch; gap: 10px; padding: 0 16px; background: var(--title); border-bottom: 1px solid var(--stroke); position: sticky; top: 0; z-index: 5; }
+.titlebar > :not(.nav) { align-self: center; }
 .app-icon { width: 18px; height: 18px; display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: 2px; }
 .app-icon i { border: 1.5px solid var(--accent); border-radius: 2px; }
 .app-icon i.on { background: var(--accent); }
@@ -46,8 +47,8 @@ code { font-family: var(--mono); background: var(--card-2); padding: 0 4px; bord
 #reset-layout { padding: 4px 12px; }
 
 .body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.nav { display: flex; flex-direction: row; gap: 4px; padding: 6px 28px 0; flex-shrink: 0; overflow-x: auto; border-bottom: 1px solid var(--stroke); }
-.nav-item { all: unset; box-sizing: border-box; position: relative; display: flex; align-items: center; gap: 8px; padding: 8px 14px 10px; border-radius: 4px 4px 0 0; white-space: nowrap; cursor: pointer; color: var(--text); transition: background 120ms var(--ease-decel); }
+.nav { display: flex; flex-direction: row; align-items: stretch; gap: 2px; margin-left: 28px; min-width: 0; overflow-x: auto; }
+.nav-item { all: unset; box-sizing: border-box; position: relative; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 4px 4px 0 0; white-space: nowrap; cursor: pointer; color: var(--text); transition: background 120ms var(--ease-decel); }
 .nav-item:hover:not(:disabled) { background: var(--accent-soft); }
 .nav-item.active { font-weight: 600; }
 .nav-item.active::before { content: ''; position: absolute; left: 14px; right: 14px; bottom: 0; height: 3px; border-radius: 2px; background: var(--accent); animation: nav-bar 220ms var(--ease-decel) both; }
@@ -351,7 +352,7 @@ input.rolling::placeholder { color: transparent; }
 /* 麵包板（v0.8.0，照 Tinkercad 範本：扁平向量風） */
 :root { --out: cubic-bezier(0.23, 1, 0.32, 1); }
 .bb-app { display: flex; flex-direction: column; user-select: none; -webkit-user-select: none; }
-.bb-stage { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 10px; height: calc(100vh - 150px); min-height: 480px; }
+.bb-stage { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 10px; height: calc(100vh - 108px); min-height: 480px; }
 @media (max-width: 900px) { .bb-stage { grid-template-columns: 1fr; height: auto; } .bb-card { height: 64vh; } }
 .bb-card { display: flex; flex-direction: column; padding: 0; overflow: hidden; min-height: 0; }
 .bb-canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #F4F5F7; cursor: grab; }
