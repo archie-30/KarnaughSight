@@ -6,6 +6,7 @@ import { renderCircuit } from './ui/circuitView';
 import { renderGateLegend } from './ui/gateLegend';
 import { renderProcess } from './ui/processView';
 import { initBreadboard } from './ui/breadboardView';
+import { download, exportPng } from './ui/exportImage';
 import { rollText } from './ui/rollText';
 import { layoutFor } from './logic/kmap';
 import { applyLayout, DUR_SMOOTH, EASE_SMOOTH, initDrag, loadLayout, reduced } from './ui/dragLayout';
@@ -33,6 +34,7 @@ const ICON_ENTER = '<svg viewBox="0 0 16 16" width="16" height="16" fill="curren
 const ICON_INFO = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm0 1a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Zm-.5 4.5h1v4.5h-1V7Zm.5-2.7a.7.7 0 1 1 0 1.4.7.7 0 0 1 0-1.4Z"/></svg>';
 const ICON_UNDO = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6.3 2.8 2.1 7l4.2 4.2.9-.9L4.9 8H10a2.6 2.6 0 0 1 0 5.2H7v1.3h3A3.9 3.9 0 0 0 10 6.7H4.9l2.3-2.3z"/></svg>';
 const ICON_REDO = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="m9.7 2.8 4.2 4.2-4.2 4.2-.9-.9L11.1 8H6a2.6 2.6 0 0 0 0 5.2h3v1.3H6A3.9 3.9 0 0 1 6 6.7h5.1L8.8 4.4z"/></svg>';
+const ICON_MORE = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>';
 const ICON_CHEV = '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M4.2 5.8 8 9.6l3.8-3.8.9.9L8 11.4 3.3 6.7z"/></svg>';
 
 const H = (t: string) => `<h2><span class="grip" role="button" tabindex="0" title="按住拖動調整位置（或用方向鍵）" aria-label="拖動「${t}」區塊調整位置"></span>${t}</h2>`;
@@ -72,7 +74,18 @@ function shell() {
     <button id="reset-layout" class="btn" title="把所有區塊放回預設位置">恢復預設版面</button>
     <button id="undo" class="icon-btn" title="上一步（Ctrl+Z）" aria-label="上一步" disabled>${ICON_UNDO}</button>
     <button id="redo" class="icon-btn" title="下一步（Ctrl+Y）" aria-label="下一步" disabled>${ICON_REDO}</button>
+    <div class="tb-menu-wrap">
+      <button id="file-btn" class="icon-btn" title="檔案：匯出圖片、儲存或開啟專案" aria-label="檔案" aria-haspopup="menu" aria-expanded="false">${ICON_MORE}</button>
+      <div class="tb-menu" id="file-menu" role="menu">
+        <button role="menuitem" data-act="png">匯出圖片<small id="png-sub">目前頁面</small></button>
+        <span class="tb-menu-sep"></span>
+        <button role="menuitem" data-act="save">儲存專案檔</button>
+        <button role="menuitem" data-act="open">開啟專案檔…</button>
+      </div>
+      <input type="file" id="file-in" accept=".json,application/json" hidden>
+    </div>
   </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="body">
     <main class="main">
       <div class="cols">
@@ -188,7 +201,17 @@ let restoring = false;
 /** 目前顯示的頁面：0 化簡與電路、1 接線工作區；標題列的上一步／下一步作用在目前頁面 */
 let view: 0 | 1 = 0;
 let wireHist = { u: false, r: false };
-let wireApi: { undo: () => void; redo: () => void; syncHist: () => void } | null = null;
+type WireApi = { undo: () => void; redo: () => void; syncHist: () => void; exportImage: () => Promise<void>; getBoard: () => unknown; loadBoard: (b: never) => void };
+let wireApi: WireApi | null = null;
+let toastT = 0;
+function toast(t: string, err = false) {
+  const el = $('#toast');
+  el.textContent = t;
+  el.classList.toggle('err', err);
+  el.classList.add('on');
+  clearTimeout(toastT);
+  toastT = window.setTimeout(() => el.classList.remove('on'), 2400);
+}
 /** 接線頁送來的「和接線不同」的格子；主畫面的函數一改就自動清掉 */
 let diffMarks: { ms: Set<number>; sig: string } | null = null;
 const valSig = () => `${state.vars.length}|${state.values.join('')}`;
@@ -565,6 +588,49 @@ shell();
     const terms = minimize(state.values, n).cover.map((p) => termLiterals(p, n));
     show(1); ws.refresh();
     ws.place(n, terms);
+  });
+  // ---- 檔案選單：匯出圖片、儲存／開啟專案檔（只在按下時才讀寫，不自動保存） ----
+  const fileBtn = $<HTMLButtonElement>('#file-btn'), fileMenu = $('#file-menu'), fileIn = $<HTMLInputElement>('#file-in');
+  const setMenu = (on: boolean) => {
+    fileMenu.classList.toggle('open', on); fileBtn.setAttribute('aria-expanded', String(on));
+    if (on) $('#png-sub').textContent = view === 1 ? '麵包板' : '邏輯閘電路';
+  };
+  fileBtn.addEventListener('click', (e) => { e.stopPropagation(); setMenu(!fileMenu.classList.contains('open')); });
+  document.addEventListener('click', (e) => { if (!(e.target as Element).closest('.tb-menu-wrap')) setMenu(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });
+  fileMenu.addEventListener('click', async (e) => {
+    const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (!act) return;
+    setMenu(false);
+    try {
+      if (act === 'png') {
+        if (view === 1) await ws.exportImage();
+        else {
+          const svg = document.querySelector<SVGSVGElement>('#p-circ svg.circuit');
+          if (!svg) { toast('目前沒有電路可以匯出', true); return; }
+          await exportPng(svg, '卡諾視界-邏輯閘電路.png');
+          toast('已匯出邏輯閘電路圖片');
+        }
+      } else if (act === 'save') {
+        const data = { app: 'KarnaughSight', format: 1, version: __APP_VERSION__, main: { expr: state.expr, vars: state.vars, values: state.values, source: state.source }, board: ws.getBoard() };
+        download(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }), '卡諾視界專案.json');
+        toast('已儲存專案檔');
+      } else if (act === 'open') { fileIn.value = ''; fileIn.click(); }
+    } catch (err) { toast(`失敗：${(err as Error).message}`, true); }
+  });
+  fileIn.addEventListener('change', async () => {
+    const f = fileIn.files?.[0];
+    if (!f) return;
+    try {
+      const d = JSON.parse(await f.text());
+      if (d?.app !== 'KarnaughSight' || !d.main || !Array.isArray(d.main.values)) throw new Error('這不是卡諾視界的專案檔');
+      state.expr = String(d.main.expr ?? ''); state.vars = [...d.main.vars]; state.values = [...d.main.values]; state.source = d.main.source ?? 'expr'; state.error = '';
+      $<HTMLInputElement>('#expr').value = state.expr;
+      pendingAnim = true; renderAll(); pendingAnim = false;
+      record();
+      if (d.board) ws.loadBoard(d.board as never);
+      toast(`已開啟「${f.name}」`);
+    } catch (err) { toast(`開不了：${(err as Error).message}`, true); }
   });
   placeInk(false);
   addEventListener('resize', () => placeInk(false));

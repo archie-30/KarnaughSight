@@ -1,9 +1,10 @@
 import {
-  ALL_HOLES, BOARDS, BOARD_DY, BX, COLS, GAP, setCols, P, WORLD_H, isRailCol, derive, holePos, IC_INFO, insertedHoles, insertion, isIC, pinDefs, pinPos, railHole, simulate, stripHole,
+  ALL_HOLES, BOARDS, BOARD_DY, holeName, netKey as netKeyOf, BX, COLS, GAP, setCols, P, WORLD_H, isRailCol, derive, holePos, IC_INFO, insertedHoles, insertion, isIC, pinDefs, pinPos, railHole, simulate, stripHole,
   type BWire, type Board, type End, type Hole, type LedState, type Part, type PartType,
 } from '../logic/breadboard';
 import { coverToString, minimize } from '../logic/qm';
 import { autoBuild, type AutoResult, type Lit } from '../logic/autoWire';
+import { exportPng } from './exportImage';
 
 export interface BbHooks {
   getMain: () => { vars: string[]; values: number[] };
@@ -145,13 +146,14 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
         </div>
       </div>
       <aside class="bb-panel card">
-        <div class="bb-tabs" id="bb-tabs"><button class="on" data-tab="parts">零件</button><button data-tab="out">推導結果</button><span class="bb-tabthumb"></span></div>
+        <div class="bb-tabs" id="bb-tabs"><button class="on" data-tab="parts">零件</button><button data-tab="out">推導結果</button><button data-tab="steps">接線步驟</button><span class="bb-tabthumb"></span></div>
         <div class="bb-tabbody" id="bb-parts-tab">
           <input id="bb-search" type="text" class="bb-search" placeholder="搜尋零件" autocomplete="off" spellcheck="false" />
           <div id="bb-list" class="bb-list"></div>
           <p class="bb-note">拖到麵包板上；IC 與 DIP 開關要跨在中央溝槽。電源供應器的紅、黑接線柱要拉跳線到＋、－電源軌。</p>
         </div>
         <div class="bb-tabbody" id="bb-out-tab" hidden></div>
+        <div class="bb-tabbody" id="bb-steps-tab" hidden></div>
       </aside>
     </div>
   </div>`;
@@ -995,19 +997,59 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   const setTab = (name: string) => {
     tabs.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.tab === name));
     tabs.dataset.on = name;
-    const showParts = name === 'parts';
-    const pa = $<HTMLElement>('#bb-parts-tab'), po = $<HTMLElement>('#bb-out-tab');
-    const [show, hide] = showParts ? [pa, po] : [po, pa];
-    hide.hidden = true;
+    const bodies: Record<string, HTMLElement> = { parts: $('#bb-parts-tab'), out: $('#bb-out-tab'), steps: $('#bb-steps-tab') };
+    for (const [k, el2] of Object.entries(bodies)) if (k !== name) el2.hidden = true;
+    const show = bodies[name];
     show.hidden = false;
+    if (name === 'steps') renderSteps();
     if (!reduced()) show.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
   };
   tabs.addEventListener('click', (e) => { const t = (e.target as Element).closest<HTMLElement>('[data-tab]'); if (t) setTab(t.dataset.tab!); });
+
+  // ---- 接線步驟：照目前板子用固定句型寫出接法（不用 AI） ----
+  function renderSteps() {
+    const box = $<HTMLElement>('#bb-steps-tab');
+    if (!b.parts.length) { box.innerHTML = '<p class="ws-cmp muted">板子是空的。可以在主畫面按「放到麵包板」，或從零件列表拖零件進來。</p>'; return; }
+    const ins = insertedHoles(b);
+    // 每個孔所在的那一排（5 孔相連）有哪些零件腳
+    const at = new Map<string, string[]>();
+    for (const p of b.parts) (ins.get(p.id) ?? []).forEach((h, n) => {
+      if (!h) return;
+      const nk = netKeyOf(h);
+      const nm = isIC(p.type) ? `74HC${p.type.slice(2)} ${pinDefs(p.type)[n].name}` : p.type === 'DIP' ? (n < 4 ? `開關 ${n + 1}` : '') : p.type === 'RES' ? '電阻' : p.type === 'LED' ? 'LED' : '';
+      if (nm) { if (!at.has(nk)) at.set(nk, []); at.get(nk)!.push(nm); }
+    });
+    const endTxt = (e: End) => {
+      if ('h' in e) { const l = at.get(netKeyOf(e.h)); return `${holeName(e.h)}${l?.length ? `<small>${l.join('、')}</small>` : ''}`; }
+      const p = b.parts.find((q) => q.id === e.p);
+      return p ? `${p.type === 'LED' ? 'LED' : p.type === 'BAT' ? '電源供應器' : p.type}${p.type === 'BAT' ? (e.n === 0 ? ' ＋' : ' −') : ` ${pinDefs(p.type)[e.n]?.name ?? ''}`}` : '';
+    };
+    const cname = (c: string) => COLOR_NAMES[WIRE_COLORS.indexOf(c)] ?? '';
+    const isPow = (w: BWire) => w.thick || [w.a, w.b].some((e) => 'h' in e && e.h.startsWith('r'));
+    const pow = b.wires.filter(isPow), sig = b.wires.filter((w) => !isPow(w));
+    const ics = b.parts.filter((p) => isIC(p.type));
+    const dips = b.parts.filter((p) => p.type === 'DIP' && ins.get(p.id));
+    const led = b.parts.find((p) => p.type === 'LED');
+    const steps: string[] = [];
+    if (b.parts.some((p) => p.type === 'BAT')) steps.push(`<b>接電源</b>：電源供應器設 5 V，紅線接＋軌、黑線接−軌${BOARDS > 1 ? '（上下兩塊板都要接）' : ''}；再用紅、黑線把上下電源軌連起來。電源線共 ${pow.length} 條。`);
+    if (ics.length) steps.push(`<b>插晶片</b>：${ics.map((p) => { const h = ins.get(p.id)?.[13]; return `74HC${p.type.slice(2)}（${IC_INFO[p.type as keyof typeof IC_INFO].desc}${h ? `，第 14 腳在 ${holeName(h)}` : ''}）`; }).join('、')}。缺口朝左，跨在中央溝槽上；每顆的 VCC（14 腳）接＋、GND（7 腳）接−。`);
+    if (dips.length) { const dv = derive(b); const labs = dv.ok ? dv.switches.map((x) => x.label).join('、') : 'A、B、C…'; steps.push(`<b>放輸入開關</b>：DIP 開關上排插＋軌、下排插板子，開關 1、2、3…依序是 ${labs}，撥到 ON 就是 1。`); }
+    if (sig.length) steps.push(`<b>接訊號線</b>（${sig.length} 條，點一下會在板上選取）<ul class="bb-wlist">${sig.map((w) => `<li><button data-w="${w.id}"><i style="background:${w.color}"></i><span>${cname(w.color)}線</span><span class="bb-wend2">${endTxt(w.a)}</span><span class="bb-arr">→</span><span class="bb-wend2">${endTxt(w.b)}</span></button></li>`).join('')}</ul>`);
+    if (led) steps.push(`<b>接輸出</b>：LED 長腳（＋）接電路的輸出，短腳經 220 Ω 電阻接−軌。按「模擬」，撥開關看 LED 亮不亮。`);
+    box.innerHTML = `<ol class="bb-steps">${steps.map((t, i) => `<li style="--k:${i}">${t}</li>`).join('')}</ol>`;
+    box.querySelectorAll<HTMLButtonElement>('[data-w]').forEach((bt) => bt.addEventListener('click', () => {
+      sel = { k: 'wire', id: +bt.dataset.w! };
+      box.querySelectorAll('[data-w].on').forEach((x) => x.classList.remove('on'));
+      bt.classList.add('on');
+      renderParts(); renderBar();
+    }));
+  }
 
   // ---- 推導結果 ----
   let outSig = '';
   function renderOut() {
     record();
+    if (!$<HTMLElement>('#bb-steps-tab').hidden) renderSteps();
     const box = $<HTMLElement>('#bb-out-tab');
     const d = derive(b);
     const mn = hooks.getMain();
@@ -1156,8 +1198,33 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     return null;
   }
 
+  /** 匯出目前板子的 PNG（不含選取光暈、游標提示） */
+  async function exportImage() {
+    sel = null; endStage(); renderParts(); clearOver();
+    const over = $<SVGGElement>('#bb-over');
+    over.style.display = 'none';
+    try {
+      await exportPng(world, `卡諾視界-麵包板.png`, { box: world.getBBox(), bg: '#F4F5F7' });
+      say('已匯出麵包板圖片');
+    } finally { over.style.display = ''; }
+  }
+  /** 專案檔：讀出／載入目前板子（載入可按 Ctrl+Z 復原） */
+  const getBoard = (): Board => JSON.parse(snapB()) as Board;
+  function loadBoard(o: Board) {
+    if (wiring) cancelWire();
+    endStage();
+    useCols(o.cols ?? 30, o.boards ?? 1);
+    b.parts = o.parts ?? []; b.wires = o.wires ?? []; sel = null;
+    nid = Math.max(1, ...b.parts.map((q) => q.id + 1), ...b.wires.map((w) => w.id + 1));
+    renderParts(); renderOut(); record();
+    animView(fitTarget());
+  }
+
   return {
     place,
+    exportImage,
+    getBoard,
+    loadBoard,
     busy: () => busyEl.classList.contains('on'),
     undo() { undo(); renderBar(); },
     redo() { redo(); renderBar(); },

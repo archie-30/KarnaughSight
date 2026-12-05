@@ -537,11 +537,12 @@ input.rolling::placeholder { color: transparent; }
 .bb-msg.err { background: var(--err); }
 /* 右側面板 */
 .bb-panel { padding: 14px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
-.bb-tabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 2px; border-radius: var(--r-ctl); background: var(--card-2); border: 1px solid var(--stroke); }
+.bb-tabs { position: relative; display: grid; grid-template-columns: 1fr 1fr 1fr; padding: 2px; border-radius: var(--r-ctl); background: var(--card-2); border: 1px solid var(--stroke); }
 .bb-tabs button { position: relative; z-index: 1; border: 0; background: transparent; padding: 4px 0; border-radius: 4px; font: inherit; font-size: 13px; color: var(--text-2); cursor: pointer; transition: color 140ms var(--out); }
 .bb-tabs button.on { color: var(--text); font-weight: 600; }
-.bb-tabthumb { position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); border-radius: 4px; background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.12); transition: transform 220ms var(--out); }
+.bb-tabthumb { position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / 3); border-radius: 4px; background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.12); transition: transform 220ms var(--out); }
 .bb-tabs[data-on="out"] .bb-tabthumb { transform: translateX(100%); }
+.bb-tabs[data-on="steps"] .bb-tabthumb { transform: translateX(200%); }
 .bb-tabbody { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
 /* 搜尋框沿用主畫面輸入框（Fluent 底線），只調整尺寸與字型 */
 input.bb-search { flex: none; width: 100%; height: var(--ctl-h); padding: 0 10px; font: 13px var(--font); border-radius: var(--r-ctl); }
@@ -569,3 +570,28 @@ input.bb-search:focus { padding-bottom: 0; }
 .modal-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .modal-body { padding: 12px 20px 20px; overflow: auto; }
 .modal-body.gate-body { padding-bottom: 20px; }
+
+/* 標題列「⋯」檔案選單：淡入＋輕微下移，沒有彈跳 */
+.tb-menu-wrap { position: relative; }
+.tb-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; min-width: 190px; padding: 4px; display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--stroke); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.14); opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity 140ms var(--out), transform 140ms var(--out); }
+.tb-menu.open { opacity: 1; transform: none; pointer-events: auto; }
+.tb-menu button { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 32px; padding: 0 10px; border: 0; border-radius: 4px; background: transparent; font: 13px var(--font); color: var(--text); text-align: left; cursor: pointer; transition: background var(--t-fast) var(--out); }
+.tb-menu button:hover { background: var(--accent-soft); }
+.tb-menu small { color: var(--text-3); font-size: 12px; }
+.tb-menu-sep { height: 1px; margin: 4px 6px; background: var(--stroke); }
+/* 提示訊息：底部中央，淡入上移 */
+.toast { position: fixed; left: 50%; bottom: 24px; z-index: 60; max-width: 80vw; padding: 8px 14px; border-radius: 6px; background: #2b2b2b; color: #fff; font-size: 13px; opacity: 0; transform: translate(-50%, 6px); pointer-events: none; transition: opacity 160ms var(--out), transform 160ms var(--out); }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+.toast.err { background: var(--err); }
+/* 接線步驟 */
+.bb-steps { margin: 4px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.6; color: var(--text); }
+.bb-steps > li { margin: 0 0 10px; animation: row-in 200ms var(--out) both; animation-delay: calc(var(--k) * 30ms); }
+.bb-wlist { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.bb-wlist button { width: 100%; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px; padding: 4px 6px; border: 0; border-radius: 4px; background: transparent; font: 12px var(--font); color: var(--text); text-align: left; cursor: pointer; transition: background var(--t-fast) var(--out); }
+.bb-wlist button:hover { background: var(--card-2); }
+.bb-wlist button.on { background: var(--accent-soft); }
+.bb-wlist i { width: 10px; height: 10px; border-radius: 2px; flex: none; align-self: center; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+.bb-wend2 { white-space: nowrap; }
+.bb-wend2 small { margin-left: 4px; color: var(--text-3); }
+.bb-arr { color: var(--text-3); }
+@media (prefers-reduced-motion: reduce) { .tb-menu, .toast { transition: none; } .bb-steps > li { animation: none; } }
