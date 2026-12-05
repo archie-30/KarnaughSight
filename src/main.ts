@@ -3,7 +3,7 @@ import { ParseError, toTruthTable } from './logic/parser';
 import { coverToString, literalCount, minimize, termLiterals, type Implicant } from './logic/qm';
 import { renderKmap, GROUP_COLORS } from './ui/kmapView';
 import { renderCircuit } from './ui/circuitView';
-import { applyLayout, DUR, EASE, flip, initDrag, loadLayout, reduced } from './ui/dragLayout';
+import { applyLayout, DUR_SMOOTH, EASE_SMOOTH, flip, initDrag, loadLayout, reduced } from './ui/dragLayout';
 
 const EXAMPLES = ["A'B+AB'", "AB+A'C+BC", "A(B+C)+A'B'", 'A^B^C', "ABC+ABD+CD'", "A'B+CDE+AE'"];
 
@@ -115,7 +115,7 @@ function batch(ids: string[], mutate: () => void) {
     const h1 = el.offsetHeight;
     if (Math.abs(h1 - h0[i]) < 2) return;
     el.style.overflow = 'hidden';
-    el.animate([{ height: `${h0[i]}px` }, { height: `${h1}px` }], { duration: DUR, easing: EASE }).finished
+    el.animate([{ height: `${h0[i]}px` }, { height: `${h1}px` }], { duration: DUR_SMOOTH, easing: EASE_SMOOTH }).finished
       .then(() => (el.style.overflow = ''), () => (el.style.overflow = ''));
   });
 }
