@@ -415,11 +415,14 @@ input.rolling::placeholder { color: transparent; }
 .bb-dipn { font: 700 7.5px var(--font); fill: #7fa7c9; pointer-events: none; }
 .bb-dipn.on { fill: #fff; }
 .bb-slot { fill: #0b3a63; }
-.bb-slide { fill: #9fb7cc; cursor: pointer; animation: bb-pop 160ms var(--out) both; }
+.bb-slide { fill: #9fb7cc; cursor: pointer; }
+.bb-slide.flip { animation: bb-slide-dn 160ms var(--out); }
+.bb-slide.on.flip { animation-name: bb-slide-up; }
+@keyframes bb-slide-up { from { translate: 0 13px; } }
+@keyframes bb-slide-dn { from { translate: 0 -13px; } }
 .bb-slide.on { fill: #fff; }
-@keyframes bb-pop { from { opacity: .5; } to { opacity: 1; } }
-.bb-wl { fill: none; stroke: #9e9e9e; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
-.bb-wl.led { stroke: #a3a3a3; stroke-width: 1.5; }
+.bb-wl { fill: none; stroke: #8f8f8f; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bb-wl.led { stroke: #999; stroke-width: 2; }
 .bb-ledrim { fill: var(--c); filter: brightness(.5); transition: filter 160ms var(--out); }
 .bb-ledhi { fill: #fff; opacity: .09; pointer-events: none; transition: opacity 160ms var(--out); }
 .bb-part.on .bb-ledhi { opacity: .22; }
@@ -432,7 +435,10 @@ input.rolling::placeholder { color: transparent; }
 .bb-swl { font: 700 6px var(--font); fill: #bdbdbd; pointer-events: none; }
 .bb-swst { font: 700 6px var(--font); fill: #8a8a8a; pointer-events: none; }
 .bb-swst.on { fill: #1e88d0; }
-.bb-knob { animation: bb-pop 160ms var(--out) both; }
+.bb-knob.flip { animation: bb-knob-off 160ms var(--out); }
+.bb-knob.on.flip { animation-name: bb-knob-on; }
+@keyframes bb-knob-on { from { translate: -16px 0; } }
+@keyframes bb-knob-off { from { translate: 16px 0; } }
 .bb-knob rect { fill: #d9d9d9; }
 .bb-knob path { fill: none; stroke: #8a8a8a; stroke-width: 1; }
 .bb-knob.on rect { fill: #2f8fe0; }
@@ -468,6 +474,10 @@ input.rolling::placeholder { color: transparent; }
 .bb-align { fill: none; stroke: #0a84ff; stroke-width: .9; pointer-events: none; }
 .bb-tip.ok { background: var(--accent); }
 .bb-pinin { fill: #4a4a4a; stroke: #f4f4f4; stroke-width: .8; pointer-events: none; }
+.bb-joint { fill: #2fa84f; stroke: #fff; stroke-width: 1; pointer-events: none; animation: bb-joint-in .22s cubic-bezier(.23,1,.32,1); transform-box: fill-box; transform-origin: center; }
+@keyframes bb-joint-in { from { transform: scale(.4); opacity: 0; } }
+.bb-snapring { fill: none; stroke: #2fa84f; stroke-width: 1.4; pointer-events: none; animation: bb-joint-in .18s cubic-bezier(.23,1,.32,1); transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) { .bb-joint, .bb-snapring, .bb-slide.flip, .bb-knob.flip { animation: none; } }
 .bb-pinout { fill: none; stroke: #E72324; stroke-width: 1; stroke-dasharray: 1.6 1.1; pointer-events: none; }
 .bb-guide { fill: none; stroke: #8fd0f5; stroke-width: .7; pointer-events: none; }
 .bb-tmp { fill: none; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
