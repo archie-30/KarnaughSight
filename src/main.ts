@@ -3,7 +3,7 @@ import { ParseError, toTruthTable } from './logic/parser';
 import { coverToString, literalCount, minimize, termLiterals, type Implicant } from './logic/qm';
 import { renderKmap, GROUP_COLORS } from './ui/kmapView';
 import { renderCircuit } from './ui/circuitView';
-import { applyLayout, initDrag, loadLayout } from './ui/dragLayout';
+import { applyLayout, DUR, EASE, flip, initDrag, loadLayout, reduced } from './ui/dragLayout';
 
 const EXAMPLES = ["A'B+AB'", "AB+A'C+BC", "A(B+C)+A'B'", 'A^B^C', "ABC+ABD+CD'", "A'B+CDE+AE'"];
 
@@ -73,15 +73,21 @@ function shell() {
               <span class="hint">範例</span>
               ${EXAMPLES.map((e) => `<button class="chip btn-chip" data-ex="${esc(e)}">${esc(e)}</button>`).join('')}
             </div>
-            <div class="row">
-              <span class="hint">或建立空白卡諾圖</span>
-              <div class="seg" role="group" aria-label="變數數量">
-                ${[2, 3, 4, 5].map((n) => `<button data-n="${n}">${n} 變數</button>`).join('')}
-              </div>
-            </div>
             <p class="hint small">寫法：<code>'</code> <code>!</code> <code>~</code> 為反相，<code>+</code> 或，<code>*</code> 或相鄰為且，<code>^</code> 互斥或。變數最多 5 個。</p>
           </section>
-          <section class="card panel reveal" id="p-map" style="--d:1"></section>
+          <section class="card panel reveal" id="p-map" style="--d:1">
+            <div class="card-head">${H('卡諾圖')}<span class="badge" id="b-map"></span></div>
+            <div class="map-tools">
+              <span class="hint">變數數量</span>
+              <div class="seg" id="seg" role="group" aria-label="變數數量"><span class="seg-thumb" aria-hidden="true"></span>
+                ${[2, 3, 4, 5].map((n) => `<button data-n="${n}">${n}</button>`).join('')}
+              </div>
+              <button id="clear-map" class="btn subtle" title="把所有格子清成 0">全部清 0</button>
+            </div>
+            <div class="legend" id="legend"></div>
+            <div id="kmap-body"></div>
+            <p class="hint small">點格子切換 0 → 1 → X（任意項）。相鄰兩格只差一個變數，上下左右邊緣也相鄰；有色框線 = 一個乘積項。</p>
+          </section>
           <section class="card panel reveal" id="p-tt" style="--d:2"></section>
         </div>
         <div class="col">
@@ -95,6 +101,36 @@ function shell() {
 }
 
 let lastSig = '';
+let lastN = 0;
+let circTimer = 0;
+const CIRC_DELAY = 280; // 卡諾圖靜止多久後才更新電路圖（毫秒）
+
+/** 同一批 DOM 更新：其他區塊以 FLIP 平滑讓位，被更新區塊的高度也做動畫 */
+function batch(ids: string[], mutate: () => void) {
+  const els = ids.map((id) => $(id));
+  const h0 = els.map((e) => e.offsetHeight);
+  flip(mutate);
+  if (reduced()) return;
+  els.forEach((el, i) => {
+    const h1 = el.offsetHeight;
+    if (Math.abs(h1 - h0[i]) < 2) return;
+    el.style.overflow = 'hidden';
+    el.animate([{ height: `${h0[i]}px` }, { height: `${h1}px` }], { duration: DUR, easing: EASE }).finished
+      .then(() => (el.style.overflow = ''), () => (el.style.overflow = ''));
+  });
+}
+
+/** 變數數量切換器：滑動的選取塊 */
+function syncSeg(n: number, instant: boolean) {
+  const seg = $('#seg');
+  const btn = seg.querySelector<HTMLElement>(`button[data-n="${n}"]`);
+  if (!btn) return;
+  seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === btn));
+  if (instant) seg.classList.add('no-anim');
+  seg.style.setProperty('--x', `${btn.offsetLeft}px`);
+  seg.style.setProperty('--w', `${btn.offsetWidth}px`);
+  if (instant) { void seg.offsetWidth; seg.classList.remove('no-anim'); }
+}
 let lastSource: Source | '' = '';
 let lastText = '';
 
@@ -110,9 +146,6 @@ function renderAll(focus?: { sel: string; m: string }) {
   const src = state.source;
   setBadge($('#b-expr'), src === 'expr', '同步', changedSrc);
   $('#p-expr').classList.toggle('is-source', src === 'expr');
-  document.querySelectorAll<HTMLElement>('.seg button').forEach((b) =>
-    b.classList.toggle('on', src !== 'expr' && +b.dataset.n! === state.vars.length),
-  );
   if (!state.vars.length) return;
 
   const { vars, values } = state;
@@ -129,10 +162,6 @@ function renderAll(focus?: { sel: string; m: string }) {
     $<HTMLInputElement>('#expr').value = text;
     $('#err').textContent = '';
   }
-  const sig = `${n}|${text}`;
-  const play = sig !== lastSig;
-  lastSig = sig;
-
   const simplifiedHtml = isConst !== null
     ? String(isConst)
     : res.cover.map((p, i) => `<span class="term g${i % GROUP_COLORS}t">${termHtml(p, vars)}</span>`).join('<span class="plus"> + </span>');
@@ -145,41 +174,63 @@ function renderAll(focus?: { sel: string; m: string }) {
   $('#p-res').classList.remove('is-source');
   $('#p-circ').classList.remove('is-source');
 
-  // 卡諾圖
-  $('#p-map').innerHTML = `
-    <div class="card-head">${H('卡諾圖')}${badgeHtml('map', '同步')}</div>
-    <div class="legend" style="margin-bottom:8px">${res.cover.map((p, i) => `<span class="lg g${i % GROUP_COLORS}t"><i></i>${termHtml(p, vars)}${res.essential.includes(p) ? '<small>必要</small>' : ''}</span>`).join('')}</div>
-    ${renderKmap(vars, values, isConst === null ? res.cover : [])}
-    <p class="hint small">點格子切換 0 → 1 → X（任意項）。相鄰兩格只差一個變數，上下左右邊緣也相鄰；有色框線 = 一個乘積項。</p>`;
+  const nChanged = n !== lastN;
+  const mapId = '#p-map';
+  const apply = () => {
+    // 卡諾圖
+    setBadge($('#b-map'), src === 'map', '同步', changedSrc);
+    $('#legend').innerHTML = res.cover.map((p, i) => `<span class="lg g${i % GROUP_COLORS}t"><i></i>${termHtml(p, vars)}${res.essential.includes(p) ? '<small>必要</small>' : ''}</span>`).join('');
+    const body = $('#kmap-body');
+    body.innerHTML = renderKmap(vars, values, isConst === null ? res.cover : []);
+    if (nChanged && lastN) body.firstElementChild?.classList.add('swap');
+    syncSeg(n, !lastN);
 
-  // 真值表（可編輯）
-  const ttScroll = $('#p-tt').querySelector('.tt-wrap')?.scrollTop ?? 0;
-  $('#p-tt').innerHTML = `
-    <div class="card-head">${H('真值表')}${badgeHtml('table', '同步')}</div>
-    <div class="tt-wrap"><table class="tt"><thead><tr>${vars.map((v) => `<th>${v}</th>`).join('')}<th>F</th></tr></thead><tbody>
-    ${values.map((v, m) => `<tr class="${v === 1 ? 'one' : ''}">${vars.map((_, i) => `<td>${(m >> (n - 1 - i)) & 1}</td>`).join('')}<td class="f" data-m="${m}" tabindex="0" role="button" aria-label="m${m} 輸出 ${v === 2 ? 'X' : v}，按下切換">${v === 2 ? 'X' : v}</td></tr>`).join('')}
-    </tbody></table></div>
-    <p class="hint small">點「F」欄切換 0 → 1 → X。</p>`;
-  const tw = $('#p-tt').querySelector<HTMLElement>('.tt-wrap');
-  if (tw) tw.scrollTop = ttScroll;
+    // 真值表（可編輯）
+    const ttScroll = $('#p-tt').querySelector('.tt-wrap')?.scrollTop ?? 0;
+    $('#p-tt').innerHTML = `
+      <div class="card-head">${H('真值表')}${badgeHtml('table', '同步')}</div>
+      <div class="tt-wrap"><table class="tt"><thead><tr>${vars.map((v) => `<th>${v}</th>`).join('')}<th>F</th></tr></thead><tbody>
+      ${values.map((v, m) => `<tr class="${v === 1 ? 'one' : ''}">${vars.map((_, i) => `<td>${(m >> (n - 1 - i)) & 1}</td>`).join('')}<td class="f" data-m="${m}" tabindex="0" role="button" aria-label="m${m} 輸出 ${v === 2 ? 'X' : v}，按下切換">${v === 2 ? 'X' : v}</td></tr>`).join('')}
+      </tbody></table></div>
+      <p class="hint small">點「F」欄切換 0 → 1 → X。</p>`;
+    const tw = $('#p-tt').querySelector<HTMLElement>('.tt-wrap');
+    if (tw) tw.scrollTop = ttScroll;
 
-  // 結果
-  const resChanged = text !== lastText;
-  lastText = text;
-  $('#p-res').innerHTML = `
-    <div class="card-head">${H('化簡結果')}
-      <div class="actions">${basis}
-        <button id="copy" class="btn">複製</button>
-        <button class="btn" disabled title="之後會接本地 AI（Ollama）">AI 解說</button>
+    // 結果
+    const resChanged = text !== lastText;
+    lastText = text;
+    $('#p-res').innerHTML = `
+      <div class="card-head">${H('化簡結果')}
+        <div class="actions">${basis}
+          <button id="copy" class="btn">複製</button>
+          <button class="btn" disabled title="之後會接本地 AI（Ollama）">AI 解說</button>
+        </div>
       </div>
-    </div>
-    <div class="result" aria-live="polite"><span class="fx">F =</span> <span class="expr${resChanged ? ' flash' : ''}">${simplifiedHtml}</span></div>
-    <p class="meta">${n} 變數 · 最小項 Σm(${on.join(', ') || '—'})${dc.length ? ` · 任意項 d(${dc.join(', ')})` : ''}${isConst === null ? ` · ${res.cover.length} 個乘積項、${lits} 個字面量` : ''}</p>`;
+      <div class="result" aria-live="polite"><span class="fx">F =</span> <span class="expr${resChanged ? ' flash' : ''}">${simplifiedHtml}</span></div>
+      <p class="meta">${n} 變數 · 最小項 Σm(${on.join(', ') || '—'})${dc.length ? ` · 任意項 d(${dc.join(', ')})` : ''}${isConst === null ? ` · ${res.cover.length} 個乘積項、${lits} 個字面量` : ''}</p>`;
+    $('#copy')?.addEventListener('click', async (e) => {
+      const b = e.currentTarget as HTMLButtonElement;
+      try { await navigator.clipboard.writeText(`F = ${text}`); b.textContent = '已複製'; } catch { b.textContent = '複製失敗'; }
+      setTimeout(() => (b.textContent = '複製'), 1200);
+    });
+  };
+  if (lastN) batch([mapId, '#p-tt', '#p-res'], apply); else apply();
 
-  // 電路
-  $('#p-circ').innerHTML = `
-    <div class="card-head">${H('邏輯閘電路')}${basis}</div>
-    <div class="circuit-wrap ${play ? 'play' : ''}">${renderCircuit(res.cover, vars, isConst)}</div>`;
+  // 電路：等卡諾圖靜止一小段時間才更新（避免連點時一直在動），更新時下方區塊平滑讓位
+  const circ = () => {
+    const sig = `${n}|${text}`;
+    const play = sig !== lastSig;
+    lastSig = sig;
+    const draw = () => {
+      $('#p-circ').innerHTML = `
+        <div class="card-head">${H('邏輯閘電路')}${basis}</div>
+        <div class="circuit-wrap ${play ? 'play' : ''}">${renderCircuit(res.cover, vars, isConst)}</div>`;
+    };
+    if (lastN) batch(['#p-circ'], draw); else draw();
+  };
+  clearTimeout(circTimer);
+  if (!lastN) circ(); else circTimer = window.setTimeout(circ, CIRC_DELAY);
+  lastN = n;
 
   lastSource = src;
   if (focus) {
@@ -188,11 +239,18 @@ function renderAll(focus?: { sel: string; m: string }) {
     el?.classList.add('pop');
   }
 
-  $('#copy')?.addEventListener('click', async (e) => {
-    const b = e.currentTarget as HTMLButtonElement;
-    try { await navigator.clipboard.writeText(`F = ${text}`); b.textContent = '已複製'; } catch { b.textContent = '複製失敗'; }
-    setTimeout(() => (b.textContent = '複製'), 1200);
-  });
+}
+
+/** 切換變數數量並盡量保留原函數：增加變數 → 新變數不影響輸出；減少變數 → 取被去掉變數 = 0 的部分 */
+function changeVars(n: number) {
+  const old = state.vars.length;
+  if (n === old) return;
+  const k = Math.abs(n - old);
+  state.values = Array.from({ length: 1 << n }, (_, m) => state.values[n > old ? m >> k : m << k]);
+  state.vars = letters(n);
+  state.source = 'map';
+  state.error = '';
+  renderAll();
 }
 
 function cycleCell(m: number, from: Exclude<Source, 'expr'>) {
@@ -228,16 +286,17 @@ function bind() {
       renderAll();
     }),
   );
-  document.querySelectorAll<HTMLElement>('.seg button').forEach((b) =>
-    b.addEventListener('click', () => {
-      const n = +b.dataset.n!;
-      state.vars = letters(n);
-      state.values = new Array(1 << n).fill(0);
-      state.source = 'map';
-      state.error = '';
-      renderAll();
-    }),
+  document.querySelectorAll<HTMLElement>('#seg button').forEach((b) =>
+    b.addEventListener('click', () => changeVars(+b.dataset.n!)),
   );
+  $('#clear-map').addEventListener('click', () => {
+    state.values = state.values.map(() => 0);
+    state.source = 'map';
+    state.error = '';
+    renderAll();
+  });
+  addEventListener('resize', () => syncSeg(state.vars.length, true));
+  document.fonts?.ready.then(() => syncSeg(state.vars.length, true));
   const hit = (e: Event) => {
     const t = e.target as Element;
     const c = t.closest<HTMLElement>('#p-map .cell');

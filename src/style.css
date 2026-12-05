@@ -97,10 +97,18 @@ input[aria-invalid] { border-bottom-color: var(--err); }
 .btn-chip { cursor: pointer; font-family: var(--mono); color: var(--text); transition: background 120ms var(--ease-decel), transform 380ms var(--spring); }
 .btn-chip:hover { background: var(--accent-soft); }
 .btn-chip:active { transform: scale(0.92); }
-.seg { display: inline-flex; background: var(--card-2); border: 1px solid var(--stroke); border-radius: 6px; padding: 2px; gap: 2px; }
-.seg button { font: inherit; font-size: 13px; color: var(--text-2); background: transparent; border: 0; border-radius: 4px; padding: 4px 12px; cursor: pointer; transition: background 100ms var(--ease-decel), color 100ms; }
-.seg button:hover { background: var(--accent-soft); }
-.seg button.on { background: var(--card); color: var(--text); box-shadow: var(--shadow); font-weight: 600; }
+.seg { position: relative; display: inline-flex; background: var(--card-2); border: 1px solid var(--stroke); border-radius: 6px; padding: 2px; gap: 2px; }
+.seg-thumb { position: absolute; top: 2px; bottom: 2px; left: 0; width: var(--w, 0); transform: translateX(var(--x, 0)); background: var(--card); border-radius: 4px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); transition: transform 520ms var(--spring), width 520ms var(--spring); }
+.seg.no-anim .seg-thumb { transition: none; }
+.seg button { position: relative; z-index: 1; font: inherit; font-size: 13px; min-width: 36px; color: var(--text-2); background: transparent; border: 0; border-radius: 4px; padding: 4px 12px; cursor: pointer; transition: color 120ms var(--ease-decel); }
+.seg button:hover { color: var(--text); }
+.seg button.on { color: var(--text); font-weight: 600; }
+.map-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.map-tools .btn { margin-left: auto; }
+.legend { min-height: 0; margin-bottom: 8px; }
+.kmap-wrap.swap .cell { animation: cell-in 560ms var(--spring) both; animation-delay: calc(var(--k) * 16ms); transform-box: fill-box; transform-origin: center; }
+.kmap-wrap.swap .g { animation: fade 280ms var(--ease-decel) 260ms both; }
+@keyframes cell-in { from { transform: scale(0.3); opacity: 0; } 25% { opacity: 1; } to { transform: none; opacity: 1; } }
 
 /* 結果 */
 .result { font: 22px/1.5 var(--mono); padding: 12px 14px; background: var(--card-2); border-radius: 6px; overflow-x: auto; }
@@ -225,6 +233,5 @@ body.is-dragging .col { min-height: 120px; }
 .tt-wrap { border: 1px solid var(--stroke); border-radius: 6px; margin-top: 4px; }
 .tt th { box-shadow: 0 1px 0 var(--stroke); }
 
-.seg button.on { animation: pop 420ms var(--spring); }
 .chip.ver { transition: transform 380ms var(--spring); }
 .chip.ver:hover { transform: scale(1.08); }
