@@ -5,6 +5,7 @@ import { renderKmap, GROUP_COLORS } from './ui/kmapView';
 import { renderCircuit } from './ui/circuitView';
 import { renderGateLegend } from './ui/gateLegend';
 import { renderProcess } from './ui/processView';
+import { rollText } from './ui/rollText';
 import { layoutFor } from './logic/kmap';
 import { applyLayout, DUR_SMOOTH, EASE_SMOOTH, initDrag, loadLayout, reduced } from './ui/dragLayout';
 
@@ -366,7 +367,7 @@ function bind() {
     if (!(e.target as Element).closest('#use-simp')) return;
     const text = coverToString(minimize(state.values, state.vars.length).cover, state.vars, state.values);
     state.expr = text;
-    $<HTMLInputElement>('#expr').value = text;
+    rollText($<HTMLInputElement>('#expr'), text, reduced());
     applyExpr();
     renderAll();
   });
@@ -404,14 +405,14 @@ function bind() {
   $('#clear').addEventListener('click', () => {
     state.expr = '';
     const i = $<HTMLInputElement>('#expr');
-    i.value = '';
+    rollText(i, '', reduced());
     state.error = '';
     i.focus();
   });
   document.querySelectorAll<HTMLElement>('[data-ex]').forEach((b) =>
     b.addEventListener('click', () => {
       state.expr = b.dataset.ex!;
-      $<HTMLInputElement>('#expr').value = state.expr;
+      rollText($<HTMLInputElement>('#expr'), state.expr, reduced());
       applyExpr();
       pendingAnim = true;
       renderAll();
