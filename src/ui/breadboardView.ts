@@ -60,20 +60,27 @@ function partArt(p: Part): string {
       let s = `<rect class="bb-dipb" x="-8.5" y="-8" width="${3 * P + 17}" height="${GAP + 15}" rx="1"/><text class="bb-dipt" x="-6" y="1">ON</text>`;
       for (let k = 0; k < 4; k++) {
         const on = ((p.bits ?? 0) >> k) & 1;
-        s += `<rect class="bb-slot" x="${k * P - 3.8}" y="6" width="7.6" height="24"/><rect class="bb-slide" data-k="${k}" x="${k * P - 3.8}" y="${on ? 6 : 19}" width="7.6" height="11"/><text class="bb-dipn" x="${k * P}" y="${GAP + 3}" text-anchor="middle">${k + 1}</text>`;
+        s += `<rect class="bb-slot" x="${k * P - 3.8}" y="6" width="7.6" height="24"/><rect class="bb-slide${on ? ' on' : ''}" data-k="${k}" x="${k * P - 3.8}" y="${on ? 6 : 19}" width="7.6" height="11"/><text class="bb-dipn${on ? ' on' : ''}" x="${k * P}" y="${GAP + 3}" text-anchor="middle">${k + 1}</text>`;
       }
       return s;
     }
     case 'LED':
-      // 原點 = 陽極（長腳），陰極在右邊一格
-      return `<path class="bb-wl" d="M0 0V-14"/><path class="bb-wl" d="M${P} 0V-10l-2-4"/><rect class="bb-ledrim" x="-3" y="-17" width="${P + 6}" height="3.2" rx=".8"/><path class="bb-dome" d="M-1.5 -17v-8a8.5 8.5 0 0 1 17 0v8z" style="--c:${p.color ?? LED_COLORS[0]}"/>`;
+      // 照 Tinkercad：高圓頂燈帽（直身＋半圓頂）、窄凸緣、兩支灰腳（長腳＝陽極，中間有一個折）、左側一條淡亮面；
+      // 熄滅是暗紅，亮起時整顆變亮色（不加光暈）
+      return `<path class="bb-wl led" d="M0 0V-7L4 -13V-24"/><path class="bb-wl led" d="M${P} 0V-10L${P - 4} -16V-24"/>` + // 兩腳從燈帽下方往外張開到接腳
+        `<g class="bb-ledg" style="--c:${p.color ?? LED_COLORS[0]}"><rect class="bb-ledrim" x="-3" y="-26.5" width="${P + 6}" height="3.5" rx=".8"/>` +
+        `<path class="bb-dome" d="M-1.5 -26V-46a8.5 8.5 0 0 1 17 0v20z"/><rect class="bb-ledhi" x="1" y="-50" width="2.6" height="19" rx="1.3"/></g>`;
     case 'RES': {
       const bs = bands(p.ohms ?? 220);
       return `<path class="bb-wl" d="M0 0H${4 * P}"/><rect class="bb-resb" x="${P * 1.1}" y="-4.2" width="${P * 1.8}" height="8.4" rx="4.2"/>${bs.map((c, i) => `<rect x="${P * 1.1 + 5 + i * 4.6}" y="-4.2" width="1.7" height="8.4" fill="${c}"/>`).join('')}`;
     }
     case 'SW':
-      return `<rect class="bb-swb" x="-6" y="-14" width="${2 * P + 12}" height="11" rx="1.5"/><rect class="bb-swt" x="-1" y="-11" width="${2 * P + 2}" height="5" rx="1"/><rect class="bb-knob" x="0" y="-12.5" width="${P - 1}" height="8" rx="1"/>` +
-        [0, 1, 2].map((i) => `<rect class="bb-leg" x="${i * P - 1.4}" y="-3" width="2.8" height="4"/>`).join('');
+      // 撥動開關：大小適中；撥到右邊（1）時撥桿變藍、上方顯示 ON
+      return [0, 1, 2].map((i) => `<rect class="bb-leg" x="${i * P - 1.5}" y="-4" width="3" height="5"/>`).join('') +
+        `<rect class="bb-swb" x="-6" y="-19" width="${2 * P + 12}" height="16" rx="2"/>` +
+        `<rect class="bb-swt" x="-2" y="-15" width="${2 * P + 4}" height="8" rx="1.5"/>` +
+        `<g class="bb-knob${p.v ? ' on' : ''}" transform="translate(${p.v ? P + 1 : -1} 0)"><rect x="0" y="-17" width="${P + 1}" height="12" rx="1.5"/><path d="M4.5 -14v6M7.5 -14v6M10.5 -14v6"/></g>` +
+        `<text class="bb-swst${p.v ? ' on' : ''}" x="${P}" y="-23" text-anchor="middle">${p.v ? 'ON' : 'OFF'}</text>`;
     default:
       // 實驗室電源供應器：原點 = 紅色＋接線柱，黑色－在右邊一格
       return `<rect class="bb-psu" x="-74" y="-120" width="150" height="132" rx="3"/><rect class="bb-psu2" x="-74" y="-30" width="150" height="42" rx="0"/>
@@ -88,7 +95,8 @@ function partArt(p: Part): string {
 /** 零件外框（世界座標，未旋轉）：用來決定「符合畫面」的範圍 */
 function partBox(p: Part): { x0: number; y0: number; x1: number; y1: number } {
   if (p.type === 'BAT') return { x0: -78, y0: -124, x1: 80, y1: 16 };
-  if (p.type === 'LED') return { x0: -6, y0: -36, x1: P + 6, y1: 4 };
+  if (p.type === 'LED') return { x0: -8, y0: -72, x1: P + 8, y1: 4 };
+  if (p.type === 'SW') return { x0: -10, y0: -40, x1: 2 * P + 10, y1: 4 };
   return { x0: -10, y0: -18, x1: 8 * P, y1: GAP + 6 };
 }
 
@@ -269,9 +277,19 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     let s = '';
     for (const p of b.parts) {
       const cls = `bb-part t-${isIC(p.type) ? 'ic' : p.type}${sel?.k === 'part' && sel.id === p.id ? ' sel' : ''}${freshPart === p.id ? ' bb-in' : ''}`;
-      const lab = p.label ? `<text class="bb-lab2" transform="rotate(${-p.rot})" x="${p.type === 'SW' ? P : p.type === 'LED' ? P / 2 : 0}" y="${p.type === 'LED' ? -30 : -20}" text-anchor="middle">${p.label}</text>` : '';
+      const lab = p.label ? `<text class="bb-lab2" transform="rotate(${-p.rot})" x="${p.type === 'SW' ? P : p.type === 'LED' ? P / 2 : 0}" y="${p.type === 'LED' ? -60 : p.type === 'SW' ? -33 : -20}" text-anchor="middle">${p.label}</text>` : '';
       const pins = pinDefs(p.type).map((_, n) => `<circle class="bb-pin" data-pin="${p.id}:${n}" cx="${pinDefs(p.type)[n].dx}" cy="${pinDefs(p.type)[n].dy}" r="2.4"/>`).join('');
-      s += `<g class="${cls}" data-part="${p.id}" transform="translate(${p.x} ${p.y}) rotate(${p.rot})"><g class="bb-art">${partArt(p)}</g>${lab}${pins}</g>`;
+      // 電阻、LED 的腳：插進孔顯示深色方塊（看得出有對到格子），在板上卻沒插進孔顯示紅圈
+      let ends = '';
+      if (p.type === 'RES' || p.type === 'LED') {
+        const hs = insMap.get(p.id);
+        pinDefs(p.type).forEach((d, n) => {
+          const wp = pinPos(p, n);
+          if (hs?.[n]) ends += `<rect class="bb-pinin" x="${d.dx - 2.3}" y="${d.dy - 2.3}" width="4.6" height="4.6" rx=".8"/>`;
+          else if (wp.x > BX - 24 && wp.x < BX + (COLS - 1) * P + 24 && wp.y > 4 && wp.y < WORLD_H + 2) ends += `<circle class="bb-pinout" cx="${d.dx}" cy="${d.dy}" r="3"/>`;
+        });
+      }
+      s += `<g class="${cls}" data-part="${p.id}" transform="translate(${p.x} ${p.y}) rotate(${p.rot})"><g class="bb-art">${partArt(p)}</g>${ends}${lab}${pins}</g>`;
     }
     freshPart = -1;
     gParts.innerHTML = s;
@@ -281,13 +299,9 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       if (p.type === 'LED') {
         const st: LedState = running ? sim.leds.get(p.id)?.state ?? 'off' : 'off';
         g.classList.toggle('on', st === 'on'); g.classList.toggle('burnt', st === 'burnt');
-      } else if (p.type === 'SW') {
-        const k = g.querySelector<SVGElement>('.bb-knob')!;
-        k.style.transform = `translateX(${p.v ? P + 1 : 0}px)`;
       } else if (isIC(p.type)) g.classList.toggle('off', running && sim.unpowered.includes(p.id));
       else if (p.type === 'BAT') g.querySelector('.bb-amp')!.textContent = `${running ? sim.mA.toFixed(2) : '0.00'} mA`;
     }
-    void insMap;
     msgErrors(sim.errors);
     renderWires();
     renderSelBar();
@@ -372,7 +386,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   });
   function setWireColor(c: string) {
     if (wiring) { wireColor = c; drawWiring(); renderBar(); return; }
-    if (sel?.k !== 'wire') return;
+    if (sel?.k !== 'wire') { wireColor = c; renderBar(); return; } // 先選好，下一條線用這個顏色
     b.wires.find((w) => w.id === sel!.id)!.color = c;
     wireColor = c;
     renderWires();
@@ -414,14 +428,14 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     dis('#bb-redo', busy || !redoS.length);
     dis('#bb-del', busy || !sel || running);
     dis('#bb-rot', busy || sel?.k !== 'part' || running);
-    dis('#bb-col', !(busy || sel?.k === 'wire'));
+    dis('#bb-col', false); // 接線前就能先選顏色
     for (const id of ['#bb-fit', '#bb-demo', '#bb-clear', '#bb-run']) dis(id, busy);
     const c = busy ? wireColor : sel?.k === 'wire' ? b.wires.find((w) => w.id === sel!.id)?.color ?? wireColor : wireColor;
     $<HTMLElement>('#bb-colsw').style.background = c;
     if (bar.querySelector<HTMLButtonElement>('#bb-col')!.disabled) setColPop(false);
   }
   const setColPop = (on: boolean) => {
-    if (on) colPop.innerHTML = swatches(WIRE_COLORS, COLOR_NAMES, wiring ? wireColor : b.wires.find((w) => w.id === sel?.id)?.color, 'col');
+    if (on) colPop.innerHTML = swatches(WIRE_COLORS, COLOR_NAMES, sel?.k === 'wire' && !wiring ? b.wires.find((w) => w.id === sel!.id)?.color : wireColor, 'col');
     colPop.classList.toggle('open', on);
     $('#bb-col').setAttribute('aria-expanded', String(on));
   };
@@ -550,6 +564,18 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     if (h && !(except && sameEnd(except, { h }))) return { end: { h }, q: holePos(h), hole: h, label: null };
     return null;
   }
+  /** 游標在零件上時以零件為優先：零件蓋住的孔不算 */
+  const pickHit = (hit: Hit | null, t: Element): Hit | null => (hit && !('p' in hit.end) && t.closest('[data-part]') ? null : hit);
+  /** 調整線時標出是否水平／垂直：對齊的方向畫一條藍色貫穿線，並在旁邊寫「水平」「垂直」 */
+  function showAlign(q: Pt, nbrs: Pt[]) {
+    let h = false, v = false;
+    for (const n of nbrs) { if (Math.abs(n.y - q.y) < 0.01 && Math.abs(n.x - q.x) > 0.01) h = true; if (Math.abs(n.x - q.x) < 0.01 && Math.abs(n.y - q.y) > 0.01) v = true; }
+    const x0 = BX - 40, x1 = BX + (COLS - 1) * P + 40;
+    gGuide.insertAdjacentHTML('beforeend', `${h ? `<path class="bb-align" d="M${x0} ${q.y}H${x1}"/>` : ''}${v ? `<path class="bb-align" d="M${q.x} -2V${WORLD_H + 6}"/>` : ''}`);
+    const t = h && v ? '水平・垂直' : h ? '水平' : v ? '垂直' : '';
+    if (t) { tipShow(t, q); tip.classList.add('ok'); } else tip.classList.remove('ok');
+    return !!t;
+  }
   /** 同一排 5 孔，或整條電源軌 25 孔 */
   const netHoles = (h: Hole): Hole[] => {
     const m = /^s(\d)-(\d+)-\d$/.exec(h);
@@ -591,6 +617,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       `<rect class="bb-hr" x="${a.x - 2.7}" y="${a.y - 2.7}" width="5.4" height="5.4"/>`;
     showGuide(wiring.snap ? wiring.snap.q : null);
     showHit(wiring.snap);
+    if (!wiring.snap?.label) { if (!showAlign(wiring.cur, [wiring.pts.length ? wiring.pts[wiring.pts.length - 1] : a])) tipHide(); }
   }
   function startWire(hit: Hit, e: PointerEvent) {
     wiring = { a: hit.end, pts: [], cur: hit.q, snap: null, held: true, sx: e.clientX, sy: e.clientY };
@@ -649,13 +676,22 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     return i;
   };
 
+  svg.addEventListener('contextmenu', (e) => e.preventDefault());
   svg.addEventListener('pointerdown', (e) => {
+    // 滑鼠右鍵（或中鍵）拖曳＝平移畫面，拉線途中也可以
+    if (e.button === 2 || e.button === 1) {
+      e.preventDefault();
+      drag = { k: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
+      svg.setPointerCapture(e.pointerId);
+      canvas.classList.add('panning');
+      return;
+    }
     if (e.button !== 0) return;
     const t = e.target as Element;
     const w = toWorld(e.clientX, e.clientY);
     if (wiring) {
       const prev0 = wiring.pts.length ? wiring.pts[wiring.pts.length - 1] : endPos(wiring.a);
-      const hit = hitAt(lockOnly(w, prev0, e.shiftKey), wiring.a);
+      const hit = pickHit(hitAt(lockOnly(w, prev0, e.shiftKey), wiring.a), t);
       if (hit) finishWire(hit.end);
       else { const prev = wiring.pts.length ? wiring.pts[wiring.pts.length - 1] : endPos(wiring.a); wiring.pts.push(snapBend(w, prev, e.shiftKey)); wiring.held = true; wiring.sx = e.clientX; wiring.sy = e.clientY; drawWiring(); }
       return;
@@ -669,7 +705,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       return;
     }
     const wrEl = t.closest<SVGElement>('[data-wire]');
-    const hit = running ? null : hitAt(w);
+    const hit = running ? null : pickHit(hitAt(w), t);
     if (hit && (!wrEl || hit.end && 'p' in hit.end)) { startWire(hit, e); return; }
     if (wrEl) {
       const id = +wrEl.dataset.wire!;
@@ -704,9 +740,10 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   });
   svg.addEventListener('pointermove', (e) => {
     const w = toWorld(e.clientX, e.clientY);
+    if (drag?.k === 'pan' && wiring) { view.x = drag.vx + e.clientX - drag.sx; view.y = drag.vy + e.clientY - drag.sy; applyView(); return; }
     if (wiring) {
       const prev = wiring.pts.length ? wiring.pts[wiring.pts.length - 1] : endPos(wiring.a);
-      wiring.snap = hitAt(lockOnly(w, prev, e.shiftKey), wiring.a);
+      wiring.snap = pickHit(hitAt(lockOnly(w, prev, e.shiftKey), wiring.a), e.target as Element);
       wiring.cur = wiring.snap ? wiring.snap.q : snapBend(w, prev, e.shiftKey);
       drawWiring();
       return;
@@ -737,6 +774,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
         const prev = d.which > 0 ? wr.pts![d.which - 1] : endPos(wr.a);
         const q = snapBend(w, prev, e.shiftKey);
         wr.pts![d.which] = q; d.x = q.x; d.y = q.y; clearOver();
+        const next = d.which < wr.pts!.length - 1 ? wr.pts![d.which + 1] : endPos(wr.b);
+        showAlign(q, [prev, next]);
       } else {
         const other = d.which === 'a' ? wr.b : wr.a;
         const nb = wr.pts?.length ? (d.which === 'a' ? wr.pts[0] : wr.pts[wr.pts.length - 1]) : endPos(other);
@@ -744,6 +783,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
         const q = hit ? hit.q : w;
         d.x = q.x; d.y = q.y;
         showHit(hit); showGuide(hit ? hit.q : null);
+        if (!hit?.label) showAlign(q, [nb]);
       }
       renderWiresLive(wr, d);
     }
@@ -756,6 +796,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   }
   svg.addEventListener('pointerup', (e) => {
     const w = toWorld(e.clientX, e.clientY);
+    if (drag?.k === 'pan' && wiring) { drag = null; canvas.classList.remove('panning'); return; }
     if (wiring) {
       // 也支援按住拖到終點放開
       if (wiring.held && Math.hypot(e.clientX - wiring.sx, e.clientY - wiring.sy) > 6 && wiring.snap) finishWire(wiring.snap.end);
@@ -805,7 +846,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       tipHide();
       return;
     }
-    const hit = running ? null : hitAt(w);
+    const hit = running ? null : pickHit(hitAt(w), t);
     if (t.closest('[data-wire]') && !(hit && 'p' in hit.end)) { gHov.innerHTML = ''; tipHide(); canvas.classList.remove('hot'); return; }
     canvas.classList.toggle('hot', !!hit);
     showHit(hit);
@@ -817,7 +858,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     tip.style.top = `${s.y - 4}px`;
     tip.classList.add('on');
   }
-  const tipHide = () => tip.classList.remove('on');
+  const tipHide = () => tip.classList.remove('on', 'ok');
   svg.addEventListener('pointerleave', () => { if (!drag && !wiring) { gHov.innerHTML = ''; tipHide(); } });
 
   addEventListener('keydown', (e) => {
@@ -825,7 +866,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     if (mod && k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
     if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); redo(); return; }
-    if (/^[1-9]$/.test(e.key) && !mod && (wiring || sel?.k === 'wire')) { setWireColor(WIRE_COLORS[+e.key - 1]); return; }
+    if (/^[1-9]$/.test(e.key) && !mod) { setWireColor(WIRE_COLORS[+e.key - 1]); return; }
     if (e.key === 'Escape' && wiring) { e.preventDefault(); cancelWire(); return; }
     if (wiring) return;
     if (e.key === 'Escape' && sel) { sel = null; renderParts(); return; }
