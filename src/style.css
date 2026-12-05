@@ -336,7 +336,6 @@ input.rolling::placeholder { color: transparent; }
 .view-in { animation: view-in 260ms var(--ease-decel) both; }
 @keyframes view-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 #view-wire { gap: 12px; }
-.ws-top { padding: 12px 16px; }
 .ws-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ws-sp { flex: 1; }
 .ws-help { margin: 8px 0 0; font-size: 13px; color: var(--text-2); }
@@ -345,33 +344,64 @@ input.rolling::placeholder { color: transparent; }
 @media (max-width: 1000px) { .ws-grid { grid-template-columns: 1fr; } }
 .ws-canvas-card { padding: 0; overflow: hidden; }
 .ws-svg { display: block; width: 100%; height: auto; touch-action: none; user-select: none; background: var(--card); }
-.ws-dot { fill: var(--stroke-strong); opacity: 0.5; }
-.ws-node { cursor: grab; }
-.ws-node:active { cursor: grabbing; }
-.ws-body { fill: var(--card-2); stroke: var(--text); stroke-width: 1.8; stroke-linejoin: round; }
-.ws-arc { fill: none; }
-.ws-bub { fill: var(--card); stroke: var(--text); stroke-width: 1.8; }
-.ws-node.sel .ws-body, .ws-node.sel .ws-io { stroke: var(--accent); stroke-width: 2.4; }
-.ws-io { fill: var(--card-2); stroke: var(--text-3); stroke-width: 1.6; transition: fill 120ms var(--ease-decel); }
-.ws-io.on { fill: var(--accent-soft); stroke: var(--accent); }
-.ws-t { font: 700 15px var(--mono); fill: var(--text); pointer-events: none; }
-.ws-v { font: 14px var(--mono); fill: var(--accent); pointer-events: none; }
-.ws-name { font: 11px var(--font); fill: var(--text-3); pointer-events: none; }
-.ws-port { fill: var(--card); stroke: var(--text-2); stroke-width: 1.8; cursor: crosshair; transition: r 100ms var(--ease-decel), fill 100ms; }
-.ws-port:hover { r: 8; fill: var(--accent-soft); stroke: var(--accent); }
-.ws-wire { fill: none; stroke: var(--text-3); stroke-width: 2.2; stroke-linecap: round; transition: stroke 120ms var(--ease-decel); }
-.ws-wire.hi { stroke: var(--accent); }
-.ws-wire.lo { stroke: var(--text-3); }
-.ws-wire.sel { stroke: var(--ok); stroke-width: 3.2; }
-.ws-wire.tmp { stroke: var(--accent); stroke-dasharray: 5 5; pointer-events: none; }
-.ws-hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
-.ws-empty { font: 15px var(--font); fill: var(--text-3); pointer-events: none; }
 .ws-side { padding: 14px 16px; }
 .ws-h { margin: 0; font-size: 16px; }
 .ws-err { margin: 6px 0 0; color: var(--err); font-size: 14px; }
 .ws-gc { margin: 8px 0; font-size: 13px; }
-.ws-tt { max-height: 260px; }
 .ws-cmp { margin: 10px 0; font-size: 13px; }
 .ws-cmp.ok { color: var(--ok); }
 .ws-cmp.bad { color: var(--err); }
 .ws-cmp.muted { color: var(--text-2); }
+
+/* 麵包板 */
+.bb-svg { background: var(--card-2); }
+.bb-board { fill: #f4f1ea; stroke: #d6d0c2; stroke-width: 1.5; }
+.bb-chan { fill: #e4dfd2; }
+.bb-hole { fill: #7a766b; opacity: 0.8; }
+.bb-rail { opacity: 0.8; }
+.bb-rail.plus, .bb-sign.plus { fill: #e5484d; }
+.bb-rail.minus, .bb-sign.minus { fill: #2f81d8; }
+.bb-sign { font: 700 15px var(--mono); }
+.bb-lab { font: 10px var(--mono); fill: #8b8678; }
+.bb-ic { cursor: grab; }
+.bb-icb { fill: #2b2f36; stroke: #14161a; stroke-width: 1.5; transition: fill 160ms var(--ease-decel); }
+.bb-ic.off .bb-icb { fill: #3d414a; }
+.bb-ic.sel .bb-icb { stroke: var(--accent); stroke-width: 2.5; }
+.bb-notch { fill: none; stroke: #8b909a; stroke-width: 1.4; }
+.bb-pin { fill: #b9bdc6; }
+.bb-pn { font: 8px var(--mono); fill: #aab0ba; pointer-events: none; }
+.bb-ict { font: 700 13px var(--mono); fill: #f2f3f5; pointer-events: none; }
+.bb-icd { font: 10px var(--font); fill: #a9afba; pointer-events: none; }
+.bb-wire { fill: none; stroke-width: 4; stroke-linecap: round; opacity: 0.92; }
+.bb-wire.sel { stroke-width: 6; filter: drop-shadow(0 0 3px rgba(0,0,0,.35)); }
+.bb-wire.tmp { stroke: var(--accent); stroke-dasharray: 6 6; stroke-width: 3; pointer-events: none; }
+.bb-hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
+.bb-end { stroke: rgba(0,0,0,.25); stroke-width: 1; pointer-events: none; }
+.bb-sw, .bb-led { cursor: pointer; }
+.bb-swb { fill: #fff; stroke: #6d7380; stroke-width: 1.6; }
+.bb-knob { fill: #9aa0ab; }
+.bb-sw.on .bb-swb { stroke: var(--accent); }
+.bb-sw.on .bb-knob { fill: var(--accent); }
+.bb-sw.sel .bb-swb, .bb-led.sel .bb-led-c { stroke: var(--accent); stroke-width: 2.6; }
+.bb-swl { font: 700 11px var(--mono); fill: var(--text); pointer-events: none; }
+.bb-led-c { fill: #d9c9c9; stroke: #8f7f7f; stroke-width: 1.6; }
+.bb-glow { fill: #ff4d4d; opacity: 0; }
+.bb-led.on .bb-led-c { fill: #ff4d4d; stroke: #c42b1c; }
+.bb-led.on .bb-glow { opacity: 0.35; }
+.bb-led.nc .bb-led-c { fill: #e3dede; }
+.dragging { opacity: 0.85; }
+/* 動畫：新放元件彈出、跳線畫出、開關與 LED 變化 */
+.bb-new { animation: bb-pop 420ms var(--spring-bounce) both; transform-box: fill-box; transform-origin: center; }
+@keyframes bb-pop { from { opacity: 0; scale: 0.7; } to { opacity: 1; scale: 1; } }
+.bb-draw { stroke-dasharray: 1; animation: bb-draw 380ms var(--ease-decel) both; }
+@keyframes bb-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.bb-sw.chg .bb-knob { animation: bb-knob 220ms var(--spring-snap) both; }
+@keyframes bb-knob { from { transform: translateY(var(--from, 8px)); } to { transform: none; } }
+.bb-sw.on.chg .bb-knob { --from: 9px; }
+.bb-sw:not(.on).chg .bb-knob { --from: -9px; }
+.bb-led.chg .bb-led-c { animation: bb-led 300ms var(--ease-decel) both; transform-box: fill-box; transform-origin: center; }
+.bb-led.on.chg .bb-glow { animation: bb-glow 420ms var(--ease-decel) both; transform-box: fill-box; transform-origin: center; }
+@keyframes bb-led { 0% { scale: 0.8; } 60% { scale: 1.12; } 100% { scale: 1; } }
+@keyframes bb-glow { from { scale: 0.4; opacity: 0; } to { scale: 1; opacity: 0.35; } }
+.ws-fade tbody tr { animation: row-in 300ms var(--ease-decel) both; animation-delay: calc(var(--k) * 14ms); }
+@media (prefers-reduced-motion: reduce) { .bb-new, .bb-draw, .bb-sw.chg .bb-knob, .bb-led.chg .bb-led-c, .bb-led.on.chg .bb-glow, .ws-fade tbody tr { animation: none; } }
