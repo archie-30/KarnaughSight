@@ -99,7 +99,7 @@ let lastSource: Source | '' = '';
 let lastText = '';
 
 function setBadge(el: HTMLElement, src: boolean, muted: string, fresh: boolean) {
-  el.className = 'badge' + (src ? ' src' : '') + (src && fresh ? ' fresh' : '');
+  el.className = 'badge' + (src ? ' src' : ' sync') + (src && fresh ? ' fresh' : '');
   el.textContent = src ? '以此為準' : muted;
 }
 
@@ -138,7 +138,7 @@ function renderAll(focus?: { sel: string; m: string }) {
     : res.cover.map((p, i) => `<span class="term g${i % GROUP_COLORS}t">${termHtml(p, vars)}</span>`).join('<span class="plus"> + </span>');
 
   const badgeHtml = (key: Source, muted: string) =>
-    `<span class="badge${src === key ? ' src' + (changedSrc ? ' fresh' : '') : ''}">${src === key ? '以此為準' : muted}</span>`;
+    `<span class="badge ${src === key ? 'src' + (changedSrc ? ' fresh' : '') : 'sync'}">${src === key ? '以此為準' : muted}</span>`;
   const basis = `<span class="badge">依據：${SRC_NAME[src]}</span>`;
 
   for (const [id, key] of [['p-map', 'map'], ['p-tt', 'table']] as const) $('#' + id).classList.toggle('is-source', src === key);

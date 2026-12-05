@@ -48,17 +48,21 @@ export function applyLayout(l: Layout) {
   syncReset();
 }
 
-/** FLIP：記下目前位置 → 變更 DOM → 讓其他區塊從舊位置滑到新位置（140ms） */
+/** FLIP：記下目前位置 → 變更 DOM → 讓其他區塊從舊位置滑到新位置（240ms） */
+const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
+const DUR = 240;
+
 function flip(mutate: () => void, skip?: HTMLElement) {
   const panels = [...document.querySelectorAll<HTMLElement>('.panel')].filter((p) => p !== skip);
-  const first = new Map(panels.map((p) => [p, p.getBoundingClientRect()]));
+  const first = new Map(panels.map((p) => [p, p.getBoundingClientRect()])); // 含進行中動畫的當下位置
+  panels.forEach((p) => p.getAnimations().forEach((a) => a.cancel())); // 取消舊動畫，才能量到真正的版面位置
   mutate();
   if (reduced()) return;
   for (const p of panels) {
     const a = first.get(p)!, b = p.getBoundingClientRect();
     const dx = a.left - b.left, dy = a.top - b.top;
     if (!dx && !dy) continue;
-    p.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 140, easing: 'cubic-bezier(0,0,0,1)' });
+    p.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: DUR, easing: EASE });
   }
 }
 
@@ -85,14 +89,20 @@ export function initDrag() {
     ph.className = 'ph';
     ph.style.height = `${r.height}px`;
     panel.after(ph);
-    panel.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;z-index:50;`;
+    panel.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;`;
     panel.classList.add('dragging');
     document.body.classList.add('is-dragging');
     grip.setPointerCapture(e.pointerId);
 
+    let raf = 0;
+    let last: PointerEvent | null = null;
+    const follow = () => {
+      raf = 0;
+      if (last) panel.style.transform = `translate(${last.clientX - offX - r.left}px, ${last.clientY - offY - r.top}px)`;
+    };
     const move = (ev: PointerEvent) => {
-      panel.style.left = `${ev.clientX - offX}px`;
-      panel.style.top = `${ev.clientY - offY}px`;
+      last = ev;
+      if (!raf) raf = requestAnimationFrame(follow);
       // 最近的欄
       const dist = (c: HTMLElement) => {
         const b = c.getBoundingClientRect();
@@ -112,6 +122,7 @@ export function initDrag() {
       grip.removeEventListener('pointermove', move);
       grip.removeEventListener('pointerup', end);
       grip.removeEventListener('pointercancel', end);
+      cancelAnimationFrame(raf);
       const from = panel.getBoundingClientRect();
       panel.style.cssText = '';
       panel.classList.remove('dragging');
@@ -119,7 +130,7 @@ export function initDrag() {
       document.body.classList.remove('is-dragging');
       const to = panel.getBoundingClientRect();
       if (!reduced()) {
-        panel.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` }, { transform: 'none' }], { duration: 140, easing: 'cubic-bezier(0,0,0,1)' });
+        panel.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` }, { transform: 'none' }], { duration: DUR, easing: EASE });
       }
       commit();
     };
