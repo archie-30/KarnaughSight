@@ -249,13 +249,6 @@ body.is-dragging .col { min-height: 120px; }
 .btn:disabled#reset-layout { opacity: 0.55; }
 
 /* 捲軸：細、圓角、平時淡、滑過加粗（Fluent 風格） */
-.tt-wrap, .kmap-wrap, .circuit-wrap, .result { scrollbar-width: thin; scrollbar-color: var(--stroke-strong) transparent; }
-.tt-wrap::-webkit-scrollbar, .kmap-wrap::-webkit-scrollbar, .circuit-wrap::-webkit-scrollbar, .result::-webkit-scrollbar { width: 14px; height: 14px; }
-.tt-wrap::-webkit-scrollbar-track, .kmap-wrap::-webkit-scrollbar-track, .circuit-wrap::-webkit-scrollbar-track, .result::-webkit-scrollbar-track { background: transparent; }
-.tt-wrap::-webkit-scrollbar-thumb, .kmap-wrap::-webkit-scrollbar-thumb, .circuit-wrap::-webkit-scrollbar-thumb, .result::-webkit-scrollbar-thumb { background: var(--stroke-strong); border-radius: 999px; border: 5px solid transparent; background-clip: padding-box; transition: background-color 100ms; }
-.tt-wrap::-webkit-scrollbar-thumb:hover, .kmap-wrap::-webkit-scrollbar-thumb:hover, .circuit-wrap::-webkit-scrollbar-thumb:hover, .result::-webkit-scrollbar-thumb:hover { background: var(--text-3); border-width: 3px; background-clip: padding-box; }
-.tt-wrap::-webkit-scrollbar-thumb:active { background: var(--accent); background-clip: padding-box; }
-.tt-wrap::-webkit-scrollbar-corner { background: transparent; }
 .tt-wrap { border: 1px solid var(--stroke); border-radius: 6px; margin-top: 4px; }
 .tt th { box-shadow: 0 1px 0 var(--stroke); }
 
@@ -703,14 +696,14 @@ html.ai-open .body { margin-left: var(--ai-w); }
 .b1 .core { fill: #cfe4fa; fill-opacity: 0; transform-box: fill-box; transform-origin: center; }
 .b1 .lbl { font: 600 11px var(--mono); fill: #616161; fill-opacity: .6; text-anchor: middle; }
 .b1.still .lit path { stroke-dashoffset: 0; } .b1.still .tmo circle, .b1.still .core { fill-opacity: 1; } .b1.still .pino path { stroke-opacity: 1; }
-/* G2：邏輯分析儀波形 */
-.g2 { width: min(100%, 342px); height: auto; }
-.g2 .lb text { font: 600 11px var(--mono); fill: #8a8a8a; }
-.g2 .grid { stroke: #ececec; stroke-width: 1; }
-.g2 .w { fill: none; stroke: #8a8a8a; stroke-width: 2; stroke-linejoin: round; }
-.g2 .w.y { stroke: var(--accent); }
-.g2 .scr { animation: g2-scr 3.2s linear infinite; }
-@keyframes g2-scr { from { transform: translateX(0); } to { transform: translateX(-320px); } }
+/* 生成中：回覆框底部的資料匯流排（跟著模型輸出節奏一格一格推進） */
+.ai-foot-l { display: flex; align-items: center; gap: 10px; height: 18px; margin-top: 8px; }
+.ai-foot-l .ai-meta { margin: 0; }
+.ai-bus { flex: none; width: 128px; height: 12px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%); mask-image: linear-gradient(90deg, transparent, #000 30%); }
+.ai-bus-row { display: flex; align-items: flex-end; gap: 2px; height: 12px; }
+.ai-bus-row i { flex: none; width: 3px; border-radius: 1.5px; background: var(--accent); transform-origin: bottom; transition: height 120ms cubic-bezier(0.1, 0.9, 0.2, 1); }
+.ai-bus-t { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ai-bus-t b { font-weight: 600; color: var(--text-2); }
 .ai-sugg { display: flex; flex-wrap: wrap; gap: 6px; }
 .ai-sugg:empty { display: none; }
 .ai-sl { width: 100%; font-size: 11px; color: var(--text-3); }
@@ -738,5 +731,13 @@ html.ai-open .body { margin-left: var(--ai-w); }
 @media (prefers-reduced-motion: reduce) {
   .ai-side, .ai-side.in { transition: none; }
   .ai-msg, .ai-chip, .ai-help { animation: none; }
-  .g2 .scr { animation-duration: 12s; }
 }
+
+/* 捲軸：全站統一細捲軸（Fluent 風格）。平常 4px 細條、滑過變 6px 加深，軌道透明、無箭頭 */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.22); background-clip: padding-box; border: 3px solid transparent; border-radius: 999px; min-height: 32px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(0, 0, 0, 0.4); background-clip: padding-box; border-width: 2px; }
+::-webkit-scrollbar-thumb:active { background: rgba(0, 0, 0, 0.5); background-clip: padding-box; border-width: 2px; }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: rgba(0, 0, 0, 0.25) transparent; } }
