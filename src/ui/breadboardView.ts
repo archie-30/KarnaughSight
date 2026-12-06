@@ -6,7 +6,7 @@ import { coverToString, minimize } from '../logic/qm';
 import { autoBuild, type AutoResult, type Lit } from '../logic/autoWire';
 import { exportPng } from './exportImage';
 import { renderKmap } from './kmapView';
-import { openAi } from '../ai/aiPanel';
+import { AI_ICON, openAi } from '../ai/aiPanel';
 import { boardPrompt, FALLBACK } from '../ai/prompts';
 import { cellMinterm, layoutFor } from '../logic/kmap';
 
@@ -145,7 +145,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
         </div>
         <div class="bb-canvas" id="bb-canvas"><div class="bb-busy" id="bb-busy" aria-hidden="true"><i></i></div>
           <svg id="bb-svg" class="bb-svg" role="application" aria-label="麵包板工作平面">
-            <g id="bb-world"><g id="bb-static"></g><g id="bb-parts"></g><g id="bb-wires"></g><g id="bb-over"><g id="bb-guide"></g><g id="bb-tmpg"></g><g id="bb-hov"></g></g></g>
+            <g id="bb-world"><g id="bb-static"></g><g id="bb-parts"></g><g id="bb-wires"></g><g id="bb-over"><g id="bb-guide"></g><g id="bb-tmpg"></g><g id="bb-hov"></g><g id="bb-aihl"></g></g></g>
           </svg>
           <div class="bb-tip" id="bb-tip" role="tooltip"></div>
           <div class="bb-insp" id="bb-insp" aria-live="polite"></div>
@@ -218,8 +218,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     }
     const x0 = Math.min(...boxes.map((q) => q.x0)), x1 = Math.max(...boxes.map((q) => q.x1)), y0 = Math.min(...boxes.map((q) => q.y0)), y1 = Math.max(...boxes.map((q) => q.y1));
     // 麵包板約佔畫面 70% 寬，所有零件都要放得下；右上角讓出檢查器的位置，零件不會被蓋到
-    // 檢查器只在畫布夠寬或正顯示時才讓位（窄畫布若硬讓 260px，板子會被縮得很小）
-    const boardW = (COLS - 1) * P + 56, IW = r.width >= 760 || insp.classList.contains('in') ? 260 : 0, IH = 230;
+    // 檢查器正顯示時才讓位；沒顯示就完全置中（之前預先讓位會讓板子偏左）
+    const boardW = (COLS - 1) * P + 56, IW = insp.classList.contains('in') ? 260 : 0, IH = 230;
     let k = Math.min((r.width * 0.7) / boardW, (r.width * 0.96) / (x1 - x0), (r.height * 0.88) / (y1 - y0));
     for (let i = 0; i < 40; i++, k *= 0.97) {
       let x = (r.width - (x1 - x0) * k) / 2 - x0 * k;
@@ -239,15 +239,19 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     applyView();
     renderSelBar();
   }
+  let autoFit = true;
+  const fitAnim = () => { autoFit = true; animView(fitTarget()); };
   // 畫布大小改變（AI 側欄開關、右欄拖寬、視窗縮放）：保持畫面中心不動，板子不會偏到一邊
   let lastW = 0, lastH = 0;
   new ResizeObserver(() => {
     const r = svg.getBoundingClientRect();
     if (!r.width || !r.height) return;
-    if (fitted && lastW) { view.x += (r.width - lastW) / 2; view.y += (r.height - lastH) / 2; applyView(); renderSelBar(); }
+    // 使用者還沒自己拖動或縮放 → 跟著新大小重新置中縮放；動過 → 只保持中心
+    if (fitted && lastW) { if (autoFit) Object.assign(view, fitTarget()); else { view.x += (r.width - lastW) / 2; view.y += (r.height - lastH) / 2; } applyView(); renderSelBar(); }
     lastW = r.width; lastH = r.height;
   }).observe(svg);
   const zoomAt = (f: number, sx: number, sy: number) => {
+    autoFit = false;
     const w = toWorld(sx, sy);
     view.k = Math.max(0.5, Math.min(7, view.k * f));
     const r = svg.getBoundingClientRect();
@@ -369,6 +373,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     }
     freshWire = -1; stageW = new Map();
     gWires.innerHTML = s;
+    paintAiHl();
   }
 
   // ---- 檢查器（右上固定，選取時淡入）與頂端工具列狀態 ----
@@ -815,7 +820,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   });
   svg.addEventListener('pointermove', (e) => {
     const w = toWorld(e.clientX, e.clientY);
-    if (drag?.k === 'pan' && wiring) { view.x = drag.vx + e.clientX - drag.sx; view.y = drag.vy + e.clientY - drag.sy; applyView(); return; }
+    if (drag?.k === 'pan' && wiring) { autoFit = false; view.x = drag.vx + e.clientX - drag.sx; view.y = drag.vy + e.clientY - drag.sy; applyView(); return; }
     if (wiring) {
       const prev = wiring.pts.length ? wiring.pts[wiring.pts.length - 1] : endPos(wiring.a);
       wiring.snap = pickHit(hitAt(lockOnly(w, prev, e.shiftKey), wiring.a), e.target as Element);
@@ -824,7 +829,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       return;
     }
     if (!drag) { hover(w, e); return; }
-    if (drag.k === 'pan') { view.x = drag.vx + e.clientX - drag.sx; view.y = drag.vy + e.clientY - drag.sy; applyView(); renderSelBar(); }
+    if (drag.k === 'pan') { autoFit = false; view.x = drag.vx + e.clientX - drag.sx; view.y = drag.vy + e.clientY - drag.sy; applyView(); renderSelBar(); }
     else if (drag.k === 'part') {
       if (running) return; // 模擬中零件鎖定
       drag.moved = true;
@@ -952,12 +957,12 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     if (e.key === 'Escape' && sel) { sel = null; renderParts(); return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !running) { e.preventDefault(); removeSel(); }
     else if (k === 'r' && !mod) rotateSel();
-    else if (k === 'f' && !mod) animView(fitTarget());
+    else if (k === 'f' && !mod) fitAnim();
     else if (mod && k === 'd') { e.preventDefault(); dupSel(); }
   });
 
   // ---- 工具列（右上：模擬 + ⋯ 選單） ----
-  $('#bb-fit').addEventListener('click', () => animView(fitTarget()));
+  $('#bb-fit').addEventListener('click', () => fitAnim());
   $('#bb-run').addEventListener('click', () => {
     running = !running;
     $('#bb-run').setAttribute('aria-pressed', String(running));
@@ -1059,7 +1064,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     }
     renderParts();
     renderOut();
-    animView(fitTarget());
+    fitAnim();
   }
   list.addEventListener('pointerdown', (e) => {
     const bi = (e.target as Element).closest<HTMLElement>('[data-board]');
@@ -1186,6 +1191,84 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     }));
   }
 
+  // ---- AI 解說：把「目前這塊板子」寫成有代號的清單（U1、W3…），AI 回覆用代號指向元件或線，滑過時在板上高亮 ----
+  type Ref = { k: 'part' | 'wire'; id: number };
+  let aiRefs = new Map<string, Ref>();
+  let aiHl: string[] = [];
+  function boardDesc(): { text: string; refs: Map<string, Ref> } {
+    const refs = new Map<string, Ref>();
+    const ins = insertedHoles(b);
+    const dv = derive(b);
+    const inLab = new Map<string, string>((dv.ok ? dv.switches : []).map((x) => [x.key, x.label!]));
+    const code = new Map<number, string>();
+    const cnt: Record<string, number> = {};
+    const nextCode = (pre: string) => `${pre}${(cnt[pre] = (cnt[pre] ?? 0) + 1)}`;
+    const order = [...b.parts].sort((x, y) => x.y - y.y || x.x - y.x);
+    for (const q of order) {
+      const c = isIC(q.type) ? nextCode('U') : q.type === 'DIP' ? nextCode('SW') : q.type === 'SW' ? nextCode('S') : q.type === 'LED' ? nextCode('LED') : q.type === 'RES' ? nextCode('R') : nextCode('PS');
+      code.set(q.id, c); refs.set(c, { k: 'part', id: q.id });
+    }
+    const pinTxt = (q: Part, n: number) => {
+      const c = code.get(q.id)!;
+      if (isIC(q.type)) return `${c} 腳${pinDefs(q.type)[n].name.replace(' · ', '（')}）`;
+      if (q.type === 'DIP') { const lab = inLab.get(`${q.id}:${n % 4}`); return `${c} 開關${(n % 4) + 1}${n < 4 ? '下排' : '上排'}${lab ? `（輸入 ${lab}）` : ''}`; }
+      if (q.type === 'LED') return `${c} ${n === 1 ? '長腳（＋）' : '短腳（−）'}`;
+      if (q.type === 'BAT') return `${c} ${n === 0 ? '＋5V' : 'GND'}`;
+      if (q.type === 'SW') return `${c}${q.label ? `（輸入 ${q.label}）` : ''} ${['左', 'COM', '右'][n]}`;
+      return `${c} 一端`;
+    };
+    const at = new Map<string, string[]>();
+    for (const q of b.parts) (ins.get(q.id) ?? []).forEach((h, n) => {
+      if (!h) return;
+      const nk = netKeyOf(h);
+      if (!at.has(nk)) at.set(nk, []);
+      at.get(nk)!.push(pinTxt(q, n));
+    });
+    const endTxt = (e: End) => {
+      if ('h' in e) {
+        const nk = netKeyOf(e.h);
+        if (nk.startsWith('rail')) return holeName(e.h);
+        const l = at.get(nk);
+        return `${holeName(e.h)}${l?.length ? `（同排：${l.join('、')}）` : '（同排沒有零件腳）'}`;
+      }
+      const q = b.parts.find((x) => x.id === e.p);
+      return q ? pinTxt(q, e.n) : '?';
+    };
+    const parts = order.map((q) => {
+      const c = code.get(q.id)!;
+      const hs = ins.get(q.id);
+      const where = hs?.some(Boolean) ? '' : '（沒插在板子上）';
+      if (isIC(q.type)) return `${c}：74HC${q.type.slice(2)}（${IC_INFO[q.type as keyof typeof IC_INFO].desc}）${where}`;
+      if (q.type === 'DIP') return `${c}：4 位 DIP 開關${where}，開關 1～4 依序是輸入 ${[0, 1, 2, 3].map((k) => inLab.get(`${q.id}:${k}`) ?? '—').join('、')}`;
+      if (q.type === 'LED') return `${c}：LED（輸出 ${q.label ?? 'F'}）${where}`;
+      if (q.type === 'RES') return `${c}：電阻 ${q.ohms ?? 220} Ω${where}`;
+      if (q.type === 'SW') return `${c}：撥動開關（輸入 ${q.label ?? '?'}）${where}`;
+      return `${c}：電源供應器 5 V`;
+    });
+    const cname = (c: string) => COLOR_NAMES[WIRE_COLORS.indexOf(c)] ?? '';
+    const wires = b.wires.map((w, i) => { const c = `W${i + 1}`; refs.set(c, { k: 'wire', id: w.id }); return `${c}（${cname(w.color)}線）：${endTxt(w.a)} → ${endTxt(w.b)}`; });
+    return { text: `零件：\n${parts.join('\n')}\n\n接線：\n${wires.join('\n') || '（沒有接線）'}`, refs };
+  }
+  function paintAiHl() {
+    const layer = $<SVGGElement>('#bb-aihl');
+    let out = '';
+    for (const c of aiHl) {
+      const r = aiRefs.get(c);
+      if (!r) continue;
+      if (r.k === 'wire') {
+        const d = gWires.querySelector(`[data-wire="${r.id}"] .bb-wire`)?.getAttribute('d');
+        if (d) out += `<path class="bb-aiw" d="${d}"/>`;
+      } else {
+        const q = b.parts.find((x) => x.id === r.id);
+        if (!q) continue;
+        const bx = partBox(q);
+        out += `<rect class="bb-aip" x="${bx.x0 - 4}" y="${bx.y0 - 4}" width="${bx.x1 - bx.x0 + 8}" height="${bx.y1 - bx.y0 + 8}" rx="4" transform="translate(${q.x} ${q.y}) rotate(${q.rot})"/>`;
+      }
+    }
+    layer.innerHTML = out;
+  }
+  const onAiRef = (ids: string[] | null) => { aiHl = ids ?? []; paintAiHl(); };
+
   // ---- 推導結果 ----
   let outSig = '';
   function renderOut() {
@@ -1221,7 +1304,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
           ? `<p class="ws-cmp bad">和主畫面的函數有 ${diffMs.length} 列不同（下表紅色列）</p><button class="btn" id="bb-mark">在卡諾圖上標出</button>`
           : `<p class="ws-cmp ok">和主畫面的函數完全相同（任意項不計）</p>`;
       } else cmp = `<p class="ws-cmp muted">主畫面是 ${mn.vars.length} 個變數，你的電路用了 ${k} 個，無法直接比較</p>`;
-      extra = `<div class="bb-oh-row"><h3 class="bb-oh">最簡布林式</h3><button class="btn ai-btn" id="bb-ai" title="用本地 AI（Ollama）解釋這個電路${diffMs && diffMs.length ? '和可能接錯的地方' : ''}">AI 解說</button></div><div class="result small"><span class="fx">${d.leds[0].label} =</span> <span class="expr">${exprHtml(perLed[0].expr)}</span></div>${cmp}<button class="btn" id="bb-send">把最簡式送到主畫面</button>`;
+      extra = `<div class="bb-oh-row"><h3 class="bb-oh">最簡布林式</h3><button class="btn ai-btn" id="bb-ai" title="用本地 AI（Ollama）解釋這個電路${diffMs && diffMs.length ? '和可能接錯的地方' : ''}">${AI_ICON}<span>AI 解說</span></button></div><div class="result small"><span class="fx">${d.leds[0].label} =</span> <span class="expr">${exprHtml(perLed[0].expr)}</span></div>${cmp}<button class="btn" id="bb-send">把最簡式送到主畫面</button>`;
     } else {
       extra = `<h3 class="bb-oh">最簡布林式</h3>${perLed.map((x) => `<div class="result small"><span class="fx">${x.l.label} =</span> <span class="expr">${exprHtml(x.expr)}</span></div>`).join('')}`;
     }
@@ -1248,6 +1331,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       const vals = d2.rows.map((r) => r[0] as number);
       const m2 = hooks.getMain();
       const same = m2.vars.length === k2 && k2 > 0;
+      const desc = boardDesc();
+      aiRefs = desc.refs;
       const info = {
         chips: b.parts.filter((p) => isIC(p.type)).sort((x, y) => x.y - y.y || x.x - y.x).map((p) => `74HC${p.type.slice(2)}`),
         inputs: vs, outputs: d2.leds.map((l) => l.label ?? 'F'),
@@ -1255,10 +1340,16 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
         rows: vals.map((f, m) => ({ m, f, want: same ? m2.values[m] : null })),
         mainExpr: same ? coverToString(minimize(m2.values, k2).cover, m2.vars, m2.values) : null,
         burnt: d2.burnt,
+        layout: desc.text,
       };
-      // 同一塊板子＋同樣的主畫面 → 開回同一段對話
-      const sig = JSON.stringify([info.chips, info.rows, info.mainExpr, b.wires.length]);
-      openAi(`board|${sig}`, '麵包板電路', `請解說我接的電路：${info.outputs[0]} = ${info.expr}`, () => boardPrompt(info, false), FALLBACK.board);
+      // 同一塊板子（零件與接線完全一樣）＋同樣的主畫面 → 開回同一段對話
+      const sig = JSON.stringify([desc.text, info.rows, info.mainExpr]);
+      openAi(`board|${sig}`, '麵包板電路', `請解說我接的電路：${info.outputs[0]} = ${info.expr}`, () => boardPrompt(info, false), FALLBACK.board, {
+        refs: [...desc.refs.keys()],
+        onRef: onAiRef,
+        // 追問時板子若改過，把最新的零件與接線一起送給 AI
+        refresh: () => { const d3 = boardDesc(); aiRefs = d3.refs; return { text: d3.text, refs: [...d3.refs.keys()] }; },
+      });
     });
     box.querySelector('#bb-test')?.addEventListener('click', () => (testing ? stopTest('已停止測試') : runTest()));
     box.querySelector('#bb-tclear')?.addEventListener('click', () => {
@@ -1406,7 +1497,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     renderOut();
     setTab('out'); // 放到麵包板後，右欄直接切到「推導結果」
     record();
-    animView(fitTarget());
+    fitAnim();
     say(`已放上 ${r.chips.map((c) => `74HC${c.slice(2)}`).join('、')}，接好 ${r.board.wires.length} 條線；可按 Ctrl+Z 復原`);
     return null;
   }
@@ -1430,7 +1521,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     b.parts = o.parts ?? []; b.wires = o.wires ?? []; sel = null;
     nid = Math.max(1, ...b.parts.map((q) => q.id + 1), ...b.wires.map((w) => w.id + 1));
     renderParts(); renderOut(); record();
-    animView(fitTarget());
+    fitAnim();
   }
 
   return {
@@ -1444,7 +1535,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     syncHist: () => renderBar(),
     /** 接線頁的「恢復預設版面」：右欄寬度回預設、畫面縮放到看得到全部 */
     // 先讓右欄寬度（與 AI 側欄的版面推移）跑完，再用最後的畫布大小算置中
-    resetLayout() { setPanelW(PANEL_W, true); window.setTimeout(() => animView(fitTarget()), reduced() ? 0 : 280); },
+    resetLayout() { setPanelW(PANEL_W, true); window.setTimeout(() => fitAnim(), reduced() ? 0 : 280); },
     refresh() {
       if (!fitted) fit();
       renderParts();

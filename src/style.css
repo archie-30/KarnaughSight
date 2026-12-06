@@ -398,6 +398,13 @@ input.rolling::placeholder { color: transparent; }
 .bb-sws .sw:active { transform: scale(.97); }
 .bb-sws .sw.on { box-shadow: inset 0 0 0 1px rgba(0,0,0,.25), 0 0 0 2px #fff, 0 0 0 3.5px var(--accent); }
 /* 右上檢查器：選取時淡入 */
+/* AI 解說滑過文字時，板上對應的零件與線 */
+#bb-aihl { pointer-events: none; }
+.bb-aiw { fill: none; stroke: var(--accent); stroke-opacity: .38; stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; animation: bb-aihl-in 160ms cubic-bezier(0.1, 0.9, 0.2, 1) both; }
+.bb-aip { fill: color-mix(in srgb, var(--accent) 10%, transparent); stroke: var(--accent); stroke-width: 1.5; animation: bb-aihl-in 160ms cubic-bezier(0.1, 0.9, 0.2, 1) both; }
+@keyframes bb-aihl-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .bb-aiw, .bb-aip { animation: none; } }
+.actions .btn { white-space: nowrap; }
 .bb-insp { position: absolute; top: 12px; right: 12px; z-index: 6; width: 236px; border-radius: 8px; overflow: hidden; background: #fff; border: 1px solid var(--stroke-strong); box-shadow: 0 4px 12px rgba(0,0,0,.1); opacity: 0; pointer-events: none; transform: translateY(-4px) scale(.96); transform-origin: top right; transition: opacity 160ms var(--out), transform 160ms var(--out); }
 .bb-insp.in { opacity: 1; pointer-events: auto; transform: none; }
 .bb-insp .bb-sws { display: grid; grid-template-columns: repeat(6, 22px); justify-content: space-between; row-gap: 8px; } /* 一行 6 個顏色 */
@@ -709,9 +716,12 @@ html.ai-sizing { cursor: col-resize; user-select: none; }
 /* 生成中：回覆框底部的資料匯流排（跟著模型輸出節奏一格一格推進） */
 .ai-foot-l { display: flex; align-items: center; gap: 10px; height: 18px; margin-top: 8px; }
 .ai-foot-l .ai-meta { margin: 0; }
-.ai-bus { flex: none; width: 128px; height: 12px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%); mask-image: linear-gradient(90deg, transparent, #000 30%); }
-.ai-bus-row { display: flex; align-items: flex-end; gap: 2px; height: 12px; }
-.ai-bus-row i { flex: none; width: 3px; border-radius: 1.5px; background: var(--accent); transform-origin: bottom; transition: height 120ms cubic-bezier(0.1, 0.9, 0.2, 1); }
+.ai-spark { flex: none; width: 120px; height: 14px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 25%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 25%, #000 92%, transparent); }
+.ai-spark .l { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ai-spark .a { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: none; }
+/* 指向板上元件的文字：虛線底線，滑過時底色加深，板上同時高亮 */
+.ai-ref { border-bottom: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 2px; cursor: default; transition: background-color 140ms var(--out), border-color 140ms var(--out); }
+.ai-ref.on { background: color-mix(in srgb, var(--accent) 14%, transparent); border-bottom-color: var(--accent); border-bottom-style: solid; }
 .ai-bus-t { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ai-bus-t b { font-weight: 600; color: var(--text-2); }
 .ai-sugg { display: flex; flex-wrap: wrap; gap: 6px; }
