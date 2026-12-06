@@ -438,6 +438,21 @@ function bind() {
   });
   $('#apply-expr').addEventListener('click', commitExpr);
   $('#expr').addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') { e.preventDefault(); commitExpr(); } });
+  // 括號自動配對：打「(」自動補「)」（有選字就把選字包起來）；在「)」前面打「)」只跳過；刪「(」時一起刪掉緊接的「)」
+  $<HTMLInputElement>('#expr').addEventListener('keydown', (e) => {
+    const el = e.currentTarget as HTMLInputElement, k = e.key;
+    if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    const a = el.selectionStart ?? 0, z = el.selectionEnd ?? a, v = el.value;
+    const put = (text: string, caretA: number, caretZ = caretA) => {
+      e.preventDefault();
+      el.value = text;
+      el.setSelectionRange(caretA, caretZ);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    if (k === '(') put(`${v.slice(0, a)}(${v.slice(a, z)})${v.slice(z)}`, a + 1, z + 1);
+    else if (k === ')' && a === z && v[a] === ')') { e.preventDefault(); el.setSelectionRange(a + 1, a + 1); }
+    else if (k === 'Backspace' && a === z && a > 0 && v[a - 1] === '(' && v[a] === ')') put(v.slice(0, a - 1) + v.slice(a + 1), a - 1);
+  });
   $('#p-res').addEventListener('click', (e) => {
     if (!(e.target as Element).closest('.proc-toggle')) return;
     const dlg = openModal('化簡過程', procHtml, 'proc-body');
