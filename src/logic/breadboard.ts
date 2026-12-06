@@ -32,7 +32,7 @@ function holePos0(h: Hole): { x: number; y: number } {
   return { x: BX + +r[2] * P, y: RAIL_Y[+r[1] % 4] + (+r[1] >> 2) * BOARD_DY };
 }
 /** 電源軌 5 孔一組、組間空一欄（第 1–5、7–11、13–17… 欄），最後一欄沒有 */
-export const isRailCol = (c: number) => c < COLS - 1 && c % 6 !== 5;
+export const isRailCol = (c: number) => c >= 0 && c < COLS; // 照 Tinkercad：電源軌每一欄都有孔，一路連到底
 export const ALL_HOLES: Hole[] = [];
 let HX = new Float64Array(0), HY = new Float64Array(0);
 function buildHoles() {
