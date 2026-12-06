@@ -288,8 +288,8 @@ function renderAll(focus?: { sel: string; m: string }) {
     try { typed = countLiterals(parse(state.expr)); } catch { /* 已由錯誤提示處理 */ }
     const best = isConst !== null ? 0 : res.cover.reduce((s, p) => s + literalCount(p, n), 0);
     simp.innerHTML = typed > best
-      ? `<span>可再化簡：<b class="mono">${esc(text)}</b>（字面量 ${typed} → ${best}）</span><button id="use-simp" class="btn subtle">改用最簡式</button>`
-      : `<span class="ok-t">已是最簡</span>`;
+      ? `<span>可再化簡：<b class="mono">${esc(text)}</b>（字面量 ${typed} → ${best}）</span><button id="use-simp" class="btn subtle">改用最簡式</button><button class="proc-open">查看化簡過程</button>`
+      : `<span class="ok-t">已是最簡</span><button class="proc-open">查看化簡過程</button>`;
   } else simp.innerHTML = '';
   const simplifiedHtml = isConst !== null
     ? String(isConst)
@@ -453,15 +453,16 @@ function bind() {
     else if (k === ')' && a === z && v[a] === ')') { e.preventDefault(); el.setSelectionRange(a + 1, a + 1); }
     else if (k === 'Backspace' && a === z && a > 0 && v[a - 1] === '(' && v[a] === ')') put(v.slice(0, a - 1) + v.slice(a + 1), a - 1);
   });
-  $('#p-res').addEventListener('click', (e) => {
-    if (!(e.target as Element).closest('.proc-toggle')) return;
+  $('#p-expr').addEventListener('click', (e) => { if ((e.target as Element).closest('.proc-open')) openProc(); });
+  $('#p-res').addEventListener('click', (e) => { if ((e.target as Element).closest('.proc-toggle')) openProc(); });
+  function openProc() {
     const dlg = openModal('化簡過程', procHtml, 'proc-body');
     // 內容一行一行依序出現
     const pb = dlg.querySelector<HTMLElement>('.proc-body')!;
     pb.querySelectorAll<HTMLElement>('.step-no, h3, .eq, .round-t, .lead-p, .result, p').forEach((el, i) => el.style.setProperty('--k', String(Math.min(i, 24))));
     void pb.offsetWidth;
     pb.classList.add('show');
-  });
+  }
   $('#p-circ').addEventListener('click', (e) => {
     if (!(e.target as Element).closest('#gate-help')) return;
     openModal('邏輯閘圖示說明', renderGateLegend(), 'gate-body');

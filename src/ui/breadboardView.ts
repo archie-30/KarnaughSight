@@ -282,7 +282,9 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   const wireD = (w: BWire, a = endPos(w.a), c = endPos(w.b)) => roundPath([a, ...(w.pts ?? []), c], w.thick ? 7 : 3);
 
   // ---- 渲染 ----
+  let prevJ = new Set<string>();
   function renderParts() {
+    const nowJ = new Set<string>();
     const sim = simulate(b);
     const insMap = insertedHoles(b);
     let s = '';
@@ -300,7 +302,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
           const wired = b.wires.some((w) => [w.a, w.b].some((e) => 'p' in e && e.p === p.id && e.n === n));
           const touch = b.parts.some((o) => o.id !== p.id && pinDefs(o.type).some((_, m) => !insMap.get(o.id)?.[m] && Math.hypot(pinPos(o, m).x - wp.x, pinPos(o, m).y - wp.y) < 2));
           // 腳對腳接上：綠色接點；什麼都沒接：紅色虛線圈
-          if (touch) ends += `<circle class="bb-joint" cx="${d.dx}" cy="${d.dy}" r="2.2"/>`;
+          // 接點只在「剛接上」那一次播放出現動畫，之後重繪（例如點一下選取）不再閃
+          if (touch) { const jk = `${p.id}:${n}`; nowJ.add(jk); ends += `<circle class="bb-joint${prevJ.has(jk) ? ' still' : ''}" cx="${d.dx}" cy="${d.dy}" r="2.2"/>`; }
           else if (!wired) ends += `<circle class="bb-pinout" cx="${d.dx}" cy="${d.dy}" r="1.9"/>`;
         });
       }
@@ -309,6 +312,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       s += `<g class="${cls}" data-part="${p.id}"${stageP.has(p.id) ? ` style="--d:${stageP.get(p.id)}ms"` : ''} transform="translate(${p.x} ${p.y}) rotate(${p.rot})"><g class="bb-art">${partArt(p)}</g>${swt}${ends}${lab}${pins}</g>`;
     }
     freshPart = -1; stageP = new Map();
+    prevJ = nowJ;
     gParts.innerHTML = s;
     // 狀態（LED、開關、IC 電源）
     for (const p of b.parts) {
