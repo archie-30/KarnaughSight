@@ -7,6 +7,8 @@ const CMD = 'setx OLLAMA_ORIGINS "https://archie-30.github.io"';
 let dlg: HTMLDialogElement | null = null;
 let ac: AbortController | null = null;
 let tick = 0;
+/** 使用者筆電一次只跑得動一個模型：先統一用 E4B，「詳細」切換隱藏（之後要開回來把這個改成 true） */
+const ALLOW_DETAIL = false;
 let detailMode = false; // 不存起來：重新整理回「快速」
 let found: Detect | null = null;
 
@@ -55,7 +57,7 @@ export function openAi(title: string, build: (detail: boolean) => ChatMsg[]) {
   const d = ensure();
   d.innerHTML = `<div class="modal-card"><div class="modal-head"><h2>${title}</h2><button class="icon-btn modal-x" aria-label="關閉">${X}</button></div>
     <div class="ai-bar">
-      <div class="ai-seg" role="radiogroup" aria-label="模型"><button role="radio" data-m="fast">快速</button><button role="radio" data-m="detail">詳細</button><span class="ai-thumb"></span></div>
+      <div class="ai-seg" ${ALLOW_DETAIL ? '' : 'hidden'} role="radiogroup" aria-label="模型"><button role="radio" data-m="fast">快速</button><button role="radio" data-m="detail">詳細</button><span class="ai-thumb"></span></div>
       <span class="ai-status" aria-live="polite"></span>
       <button class="btn subtle" id="ai-stop" hidden>停止</button><button class="btn" id="ai-again" hidden>重新產生</button>
     </div>
@@ -86,6 +88,7 @@ async function start() {
   if (!dlg?.open) return;
   if (!found.ok) { showHelp(found.reason); return; }
   const m = pickModels(found.models);
+  if (!ALLOW_DETAIL) { detailMode = false; if (!m.fast) { showHelp('nomodel'); return; } }
   if (!m.fast && !m.detail) { showHelp('nomodel'); return; }
   if (!m.detail) detailMode = false;
   if (!m.fast) detailMode = true;
@@ -162,7 +165,7 @@ function showHelp(reason: string) {
   q<HTMLElement>('.ai-out').innerHTML = `<div class="ai-help">
     <p>請照順序檢查，做完按「重新偵測」：</p>
     <ol>
-      <li${reason === 'nomodel' ? ' class="hl"' : ''}><b>確認 Ollama 有開、有模型</b>：工作列右下角要有 Ollama 圖示。在 PowerShell 執行 <code>ollama list</code>，要看到 <code>${FAST}</code>；「詳細」模式另需 <code>${DETAIL}</code>（沒有的話執行 <code>ollama pull ${DETAIL}</code>）。</li>
+      <li${reason === 'nomodel' ? ' class="hl"' : ''}><b>確認 Ollama 有開、有模型</b>：工作列右下角要有 Ollama 圖示。在 PowerShell 執行 <code>ollama list</code>，要看到 <code>${FAST}</code>（沒有的話執行 <code>ollama pull ${FAST}</code>）${ALLOW_DETAIL ? `；「詳細」模式另需 <code>${DETAIL}</code>` : ''}。</li>
       <li${reason === 'offline' || reason === 'timeout' ? ' class="hl"' : ''}><b>允許這個網站連到 Ollama</b>：在 PowerShell 執行下面這行（只要做一次）：
         <div class="ai-cmd"><code>${CMD.replace(/</g, '&lt;')}</code><button class="btn subtle" id="ai-copy">複製</button></div>
         然後在右下角 Ollama 圖示按右鍵 →「Quit Ollama」，再從開始選單重新打開 Ollama（設定要重開才生效）。</li>
