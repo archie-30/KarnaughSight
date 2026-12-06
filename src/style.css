@@ -330,6 +330,8 @@ body.is-dragging .col { min-height: 120px; }
 .simp:empty { display: none; }
 .simp .mono { font-family: var(--mono); color: var(--accent); }
 .simp .ok-t { color: var(--ok); }
+.simp .proc-open { border: 0; padding: 0; background: none; font: 600 13px var(--font); color: var(--accent); cursor: pointer; transition: opacity var(--t-fast) var(--out); }
+.simp .proc-open:hover { text-decoration: underline; }
 /* 上一步／下一步、切換大小的二次確認 */
 #undo, #redo { width: 32px; height: 32px; }
 #undo:disabled, #redo:disabled { opacity: 0.35; cursor: default; pointer-events: none; }
@@ -517,6 +519,7 @@ input.rolling::placeholder { color: transparent; }
 .bb-pinin { fill: #4a4a4a; stroke: #f4f4f4; stroke-width: .8; pointer-events: none; }
 .bb-joint { fill: #5f5f5f; pointer-events: none; animation: bb-joint-in .22s cubic-bezier(.23,1,.32,1); transform-box: fill-box; transform-origin: center; }
 @keyframes bb-joint-in { from { transform: scale(.4); opacity: 0; } }
+.bb-joint.still { animation: none; }
 .bb-snapring { fill: none; stroke: #2fa84f; stroke-width: 1.4; pointer-events: none; animation: bb-joint-in .18s cubic-bezier(.23,1,.32,1); transform-box: fill-box; transform-origin: center; }
 @media (prefers-reduced-motion: reduce) { .bb-part.bb-st, .bb-part.bb-st > .bb-art, .bb-w.bb-st .bb-wire, .bb-w.bb-st .bb-wend, .bb-joint, .bb-snapring, .bb-alignseg, .bb-slide.flip, .bb-knob.flip { animation: none; } }
 .bb-pinout { fill: #c4c4c4; pointer-events: none; }
