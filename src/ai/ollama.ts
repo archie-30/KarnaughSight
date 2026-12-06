@@ -35,6 +35,16 @@ export async function detect(timeoutMs = 2500): Promise<Detect> {
   } finally { window.clearTimeout(t); }
 }
 
+/** 模型是否已載入記憶體（GET /api/ps）；沒載入時第一次回覆要先載入，會慢 10–30 秒 */
+export async function isLoaded(model: string): Promise<boolean | null> {
+  try {
+    const r = await lfetch('/api/ps');
+    if (!r.ok) return null;
+    const j = (await r.json()) as { models?: { name: string; model?: string }[] };
+    return (j.models ?? []).some((m) => m.name === model || m.model === model);
+  } catch { return null; }
+}
+
 /** 從已安裝的模型挑出「快速」與「詳細」 */
 export function pickModels(models: string[]): { fast: string | null; detail: string | null } {
   const has = (m: string) => models.includes(m);

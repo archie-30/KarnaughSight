@@ -1,5 +1,5 @@
 /** 「AI 解說」彈窗：偵測 Ollama → 串流產生 → 可停止、重新產生、切換快速／詳細模型 */
-import { chat, detect, DETAIL, FAST, pickModels, toHtml, type ChatMsg, type Detect } from './ollama';
+import { chat, detect, isLoaded, DETAIL, FAST, pickModels, toHtml, type ChatMsg, type Detect } from './ollama';
 
 const X = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="m4.1 3.2 3.9 3.9 3.9-3.9.9.9L8.9 8l3.9 3.9-.9.9L8 8.9l-3.9 3.9-.9-.9L7.1 8 3.2 4.1z"/></svg>';
 const CMD = 'setx OLLAMA_ORIGINS "https://archie-30.github.io"';
@@ -123,9 +123,15 @@ async function run() {
   const t0 = performance.now();
   const secs = () => ((performance.now() - t0) / 1000).toFixed(1);
   let text = '', first = false;
-  setStatus(`<span class="ai-dot"></span>${model} 準備中${detailMode ? '（詳細模式較慢，約數十秒）' : ''}…`);
+  // 模型還沒載入（第一次用、或閒置太久被卸載）→ 提示要等載入
+  const loaded = await isLoaded(model);
+  if (ac !== my) return;
+  const wait = loaded === false
+    ? `首次啟動需要先把模型載入顯示卡，約 10–30 秒，請稍候`
+    : `${model} 準備中${detailMode ? '（詳細模式較慢，約數十秒）' : ''}`;
+  setStatus(`<span class="ai-dot"></span>${wait}…`);
   tick = window.setInterval(() => {
-    if (!first) setStatus(`<span class="ai-dot"></span>${model} 準備中${detailMode ? '（詳細模式較慢，約數十秒）' : ''}… ${secs()} 秒`);
+    if (!first) setStatus(`<span class="ai-dot"></span>${wait}… ${secs()} 秒`);
     else setStatus(`<span class="ai-dot"></span>產生中… ${secs()} 秒`);
   }, 200);
   sync(true);
