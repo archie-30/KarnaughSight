@@ -35,7 +35,6 @@ const ICON_INFO = '<svg viewBox="0 0 16 16" width="16" height="16" fill="current
 const ICON_UNDO = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6.3 2.8 2.1 7l4.2 4.2.9-.9L4.9 8H10a2.6 2.6 0 0 1 0 5.2H7v1.3h3A3.9 3.9 0 0 0 10 6.7H4.9l2.3-2.3z"/></svg>';
 const ICON_REDO = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="m9.7 2.8 4.2 4.2-4.2 4.2-.9-.9L11.1 8H6a2.6 2.6 0 0 0 0 5.2h3v1.3H6A3.9 3.9 0 0 1 6 6.7h5.1L8.8 4.4z"/></svg>';
 const ICON_MORE = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>';
-const ICON_CHEV = '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M4.2 5.8 8 9.6l3.8-3.8.9.9L8 11.4 3.3 6.7z"/></svg>';
 
 const H = (t: string) => `<h2><span class="grip" role="button" tabindex="0" title="按住拖動調整位置（或用方向鍵）" aria-label="拖動「${t}」區塊調整位置"></span>${t}</h2>`;
 
@@ -145,11 +144,12 @@ function openModal(title: string, html: string, bodyClass = '') {
     dlg.className = 'modal';
     document.body.appendChild(dlg);
     const d = dlg;
-    const close = () => { d.classList.remove('in'); window.setTimeout(() => d.close(), reduced() ? 0 : 180); };
+    const close = () => { d.classList.remove('in'); window.setTimeout(() => { d.close(); document.documentElement.classList.remove('modal-open'); }, reduced() ? 0 : 180); };
     d.addEventListener('click', (e) => { if (e.target === d || (e.target as Element).closest('.modal-x')) close(); });
     d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
   }
   dlg.innerHTML = `<div class="modal-card"><div class="modal-head"><h2>${title}</h2><button class="icon-btn modal-x" aria-label="關閉">${ICON_CLEAR}</button></div><div class="modal-body ${bodyClass}">${html}</div></div>`;
+  document.documentElement.classList.add('modal-open'); // 彈窗開著時背景不跟著滾
   dlg.showModal();
   void dlg.offsetWidth;
   dlg.classList.add('in');
@@ -288,8 +288,8 @@ function renderAll(focus?: { sel: string; m: string }) {
     try { typed = countLiterals(parse(state.expr)); } catch { /* 已由錯誤提示處理 */ }
     const best = isConst !== null ? 0 : res.cover.reduce((s, p) => s + literalCount(p, n), 0);
     simp.innerHTML = typed > best
-      ? `<span>可再化簡：<b class="mono">${esc(text)}</b>（字面量 ${typed} → ${best}）</span><button id="use-simp" class="btn subtle">改用最簡式</button><button class="proc-open">查看化簡過程</button>`
-      : `<span class="ok-t">已是最簡</span><button class="proc-open">查看化簡過程</button>`;
+      ? `<span>可再化簡：<b class="mono">${esc(text)}</b>（字面量 ${typed} → ${best}）</span><button id="use-simp" class="btn subtle">改用最簡式</button><button class="proc-open" aria-haspopup="dialog">查看化簡過程</button>`
+      : `<span class="ok-t">已是最簡</span><button class="proc-open" aria-haspopup="dialog">查看化簡過程</button>`;
   } else simp.innerHTML = '';
   const simplifiedHtml = isConst !== null
     ? String(isConst)
@@ -361,7 +361,7 @@ function renderAll(focus?: { sel: string; m: string }) {
       </div>
       <div class="result" aria-live="polite"><span class="fx">F =</span> <span class="expr${resChanged ? ' flash' : ''}">${simplifiedHtml}</span></div>
       <div class="proc">
-        <button class="proc-toggle" aria-haspopup="dialog">${ICON_CHEV}<span>化簡過程</span></button>
+        <button class="proc-open" aria-haspopup="dialog">查看化簡過程</button>
       </div>`;
     procHtml = renderProcess(vars, values, `<span class="expr">${simplifiedHtml}</span>`);
   };
@@ -453,8 +453,7 @@ function bind() {
     else if (k === ')' && a === z && v[a] === ')') { e.preventDefault(); el.setSelectionRange(a + 1, a + 1); }
     else if (k === 'Backspace' && a === z && a > 0 && v[a - 1] === '(' && v[a] === ')') put(v.slice(0, a - 1) + v.slice(a + 1), a - 1);
   });
-  $('#p-expr').addEventListener('click', (e) => { if ((e.target as Element).closest('.proc-open')) openProc(); });
-  $('#p-res').addEventListener('click', (e) => { if ((e.target as Element).closest('.proc-toggle')) openProc(); });
+  for (const id of ['#p-expr', '#p-res']) $(id).addEventListener('click', (e) => { if ((e.target as Element).closest('.proc-open')) openProc(); });
   function openProc() {
     const dlg = openModal('化簡過程', procHtml, 'proc-body');
     // 內容一行一行依序出現
