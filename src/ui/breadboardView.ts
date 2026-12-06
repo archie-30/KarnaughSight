@@ -345,7 +345,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     let s = `${sl ? `<path class="bb-halo${w.thick ? ' thick' : ''}" d="${d}"/>` : ''}<path class="bb-whit" d="${d}"/><path class="bb-wire${w.thick ? ' thick' : ''}${freshWire === w.id ? ' bb-draw' : ''}" pathLength="1" d="${d}" style="stroke:${w.color}"/>`;
     if (!w.thick && !sl) for (const q of [a, c]) s += `<circle class="bb-wend" cx="${q.x}" cy="${q.y}" r="2.3" style="fill:${w.color}"/>`;
     if (sl) {
-      (w.pts ?? []).forEach((q, i) => { s += `<circle class="bb-hd" data-hd="${i}" cx="${q.x}" cy="${q.y}" r="3" style="fill:${w.color}"/>`; });
+      // 折點：白底＋線色外框，比端點明顯，一看就知道可以拖
+      (w.pts ?? []).forEach((q, i) => { s += `<circle class="bb-hd bend" data-hd="${i}" cx="${q.x}" cy="${q.y}" r="3.4" style="stroke:${w.color}"/>`; });
       s += `<circle class="bb-hd" data-hd="a" cx="${a.x}" cy="${a.y}" r="3.4" style="fill:${w.color}"/><circle class="bb-hd" data-hd="b" cx="${c.x}" cy="${c.y}" r="3.4" style="fill:${w.color}"/>`;
     }
     return s;
@@ -608,7 +609,15 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     return null;
   }
   /** 游標在零件上時以零件為優先：零件蓋住的孔不算 */
-  const pickHit = (hit: Hit | null, t: Element): Hit | null => (hit && !('p' in hit.end) && t.closest('[data-part]') ? null : hit);
+  const pickHit = (hit: Hit | null, t: Element, body = false): Hit | null => {
+    if (!hit) return null;
+    const pt = t.closest<SVGElement>('[data-part]');
+    if (!pt) return hit;
+    if (!('p' in hit.end)) return null;
+    // 游標在零件本體上、而那根腳已經插在孔裡 → 當作點零件（要接這根腳就點同一排的其他孔）
+    if (body && hit.end.p === +pt.dataset.part! && hit.hole) return null;
+    return hit;
+  };
   /** 調整線時標出是否水平／垂直：對齊的方向畫一條藍色貫穿線，並在旁邊寫「水平」「垂直」 */
   function showAlign(q: Pt, nbrs: Pt[]) {
     let h = false, v = false, seg = '';
@@ -761,7 +770,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       return;
     }
     const wrEl = t.closest<SVGElement>('[data-wire]');
-    const hit = running ? null : pickHit(hitAt(w), t);
+    const hit = running ? null : pickHit(hitAt(w), t, true);
     if (hit && (!wrEl || hit.end && 'p' in hit.end)) { startWire(hit, e); return; }
     if (wrEl) {
       const id = +wrEl.dataset.wire!;
@@ -881,8 +890,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     } else if (d.k === 'part') {
       gHov.innerHTML = '';
       const p = partOf(d.id);
-      if (!d.moved && !d.fromPanel && p.type === 'SW') { p.v = p.v ? 0 : 1; quietRec = true; renderParts(); flip(`[data-part="${p.id}"] .bb-knob`); renderOut(); return; }
-      if (!d.moved && !d.fromPanel && p.type === 'DIP' && p.rot === 0) {
+      if (running && !d.moved && !d.fromPanel && p.type === 'SW') { p.v = p.v ? 0 : 1; quietRec = true; renderParts(); flip(`[data-part="${p.id}"] .bb-knob`); renderOut(); return; }
+      if (running && !d.moved && !d.fromPanel && p.type === 'DIP' && p.rot === 0) {
         const k = Math.round((w.x - p.x) / P);
         if (k >= 0 && k < 4 && w.y > p.y + 6 && w.y < p.y + GAP - 6) { p.bits = (p.bits ?? 0) ^ (1 << k); quietRec = true; renderParts(); flip(`[data-part="${p.id}"] .bb-slide[data-k="${k}"]`); renderOut(); return; }
       }
@@ -908,7 +917,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       tipHide();
       return;
     }
-    const hit = running ? null : pickHit(hitAt(w), t);
+    const hit = running ? null : pickHit(hitAt(w), t, true);
     if (t.closest('[data-wire]') && !(hit && 'p' in hit.end)) { gHov.innerHTML = ''; tipHide(); canvas.classList.remove('hot'); return; }
     canvas.classList.toggle('hot', !!hit);
     showHit(hit);

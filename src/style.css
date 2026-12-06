@@ -507,6 +507,7 @@ input.rolling::placeholder { color: transparent; }
 @media (prefers-reduced-motion: reduce) { .bb-busy i { animation: none; left: 0; width: 100%; opacity: .5; } }
 .bb-wend { pointer-events: none; filter: brightness(.78); }
 .bb-hd { stroke: #1f1f1f; stroke-width: 1; cursor: move; }
+.bb-hd.bend { fill: #fff; stroke-width: 2; }
 .bb-halo { fill: none; stroke: #8cc8ff; stroke-width: 5.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; animation: bb-halo 140ms var(--out) both; }
 .bb-halo.thick { stroke-width: 8.4; }
 @keyframes bb-halo { from { opacity: 0; } to { opacity: 1; } }
