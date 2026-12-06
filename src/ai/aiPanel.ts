@@ -9,6 +9,7 @@
  */
 import { chat, detect, FAST, isLoaded, pickModels, splitSuggest, toHtml, type ChatMsg, type Detect } from './ollama';
 
+export const AI_ICON = '<svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M7.2 1.5h1.6l.6 2.6a4 4 0 0 0 2.5 2.5l2.6.6v1.6l-2.6.6a4 4 0 0 0-2.5 2.5l-.6 2.6H7.2l-.6-2.6a4 4 0 0 0-2.5-2.5L1.5 8.8V7.2l2.6-.6a4 4 0 0 0 2.5-2.5z"/></svg>';
 const X = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="m4.1 3.2 3.9 3.9 3.9-3.9.9.9L8.9 8l3.9 3.9-.9.9L8 8.9l-3.9 3.9-.9-.9L7.1 8 3.2 4.1z"/></svg>';
 const SEND = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M2 2.5 14.5 8 2 13.5l1.6-5.5zm2.6 4.7-.8 2.6L10.6 8z"/></svg>';
 const RESET = '<svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 1-5.4 6.6l1.3-.3A4.2 4.2 0 1 0 5 4.8L6.6 6.4H2.4V2.2L4 3.8A5.5 5.5 0 0 1 8 2.5z"/></svg>';
@@ -16,7 +17,9 @@ const WRESET = '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stro
 const CMD = 'setx OLLAMA_ORIGINS "https://archie-30.github.io"';
 
 interface Shown { role: 'user' | 'assistant'; text: string; err?: boolean; secs?: string }
-interface Conv { key: string; title: string; intro: string; build: () => ChatMsg[]; fallback: string[]; msgs: ChatMsg[]; shown: Shown[]; suggest: string[] }
+/** 板上元件指向：refs＝這段對話可用的代號；onRef＝滑過文字時通知板子高亮；refresh＝追問時取最新的板子資料 */
+export interface AiOpts { refs?: string[]; onRef?: (ids: string[] | null) => void; refresh?: () => { text: string; refs: string[] } }
+interface Conv { key: string; title: string; intro: string; build: () => ChatMsg[]; fallback: string[]; msgs: ChatMsg[]; shown: Shown[]; suggest: string[]; opts: AiOpts; refs: Set<string>; lastLayout?: string }
 
 const convs = new Map<string, Conv>();
 let cur: Conv | null = null;
@@ -75,6 +78,19 @@ function ensure(): HTMLElement {
   inp.addEventListener('input', () => { grow(); syncDock(); });
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); q<HTMLFormElement>('#ai-ask').requestSubmit(); } });
   q('#ai-ask').addEventListener('submit', (e) => { e.preventDefault(); const t = inp.value.trim(); if (!t || gen || !cur) return; inp.value = ''; grow(); ask(cur, t); });
+  // 滑過有標記的文字：板上對應的零件／線高亮
+  const log0 = q<HTMLElement>('#ai-log');
+  let hovRef = '';
+  log0.addEventListener('pointerover', (e) => {
+    const r = (e.target as Element).closest<HTMLElement>('.ai-ref');
+    const ids = r?.dataset.ref ?? '';
+    if (ids === hovRef) return;
+    log0.querySelectorAll('.ai-ref.on').forEach((x) => x.classList.remove('on'));
+    hovRef = ids;
+    if (r) r.classList.add('on');
+    cur?.opts.onRef?.(ids ? ids.split(',') : null);
+  });
+  log0.addEventListener('pointerleave', () => { if (hovRef) { hovRef = ''; log0.querySelectorAll('.ai-ref.on').forEach((x) => x.classList.remove('on')); cur?.opts.onRef?.(null); } });
   q('#ai-sugg').addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLButtonElement>('[data-q]'); if (b && cur && !gen) ask(cur, b.dataset.q!); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && el?.classList.contains('in') && !document.querySelector('dialog[open]')) close(); });
   return el;
@@ -96,6 +112,7 @@ function setAiW(w: number, animate: boolean) {
 }
 
 function close() {
+  cur?.opts.onRef?.(null);
   el?.classList.remove('in');
   document.documentElement.classList.remove('ai-open');
 }
@@ -104,10 +121,11 @@ function close() {
  * 打開某個欄位的 AI 對話。key 相同（同一個欄位、同一題）→ 回到原本的對話，不重新問。
  * intro：顯示在對話裡的第一句（實際送給 AI 的是 build() 產生的完整資料）。
  */
-export function openAi(key: string, title: string, intro: string, build: () => ChatMsg[], fallback: string[]) {
+export function openAi(key: string, title: string, intro: string, build: () => ChatMsg[], fallback: string[], opts: AiOpts = {}) {
   ensure();
   let c = convs.get(key);
-  if (!c) { c = { key, title, intro, build, fallback, msgs: [], shown: [], suggest: [] }; convs.set(key, c); }
+  if (!c) { c = { key, title, intro, build, fallback, msgs: [], shown: [], suggest: [], opts, refs: new Set(opts.refs ?? []), lastLayout: opts.refresh ? opts.refresh().text : undefined }; convs.set(key, c); }
+  else if (opts.onRef) c.opts = { ...c.opts, onRef: opts.onRef };
   cur = c;
   q('#ai-title').textContent = title;
   document.documentElement.classList.add('ai-open');
@@ -142,7 +160,13 @@ function ask(c: Conv, text: string) {
   if (!found?.ok) { begin(c); return; }
   c.suggest = [];
   c.shown.push({ role: 'user', text });
-  c.msgs.push({ role: 'user', content: text });
+  // 板子在對話之後改過：把最新的零件與接線一起附上（使用者看不到這段）
+  let extra = '';
+  if (c.opts.refresh) {
+    const now = c.opts.refresh();
+    if (now.text !== c.lastLayout) { c.lastLayout = now.text; c.refs = new Set(now.refs); extra = `\n\n（電路板已更新，最新的配置如下，代號以這份為準）\n${now.text}`; }
+  }
+  c.msgs.push({ role: 'user', content: text + extra });
   render();
   run(c);
 }
@@ -159,25 +183,23 @@ async function run(c: Conv) {
   // 模型還沒載入（第一次用、或閒置被卸載）→ 啟動要 10–30 秒
   const loaded = await isLoaded(model);
   if (loaded === false) me.wait = 'load';
-  let raf = 0;
-  const paint = () => { raf = 0; if (cur === c) render(true); };
   try {
     await chat(model, c.msgs, (d) => {
       reply.text += d;
       me.chars = splitSuggest(reply.text).body.replace(/\s/g, '').length;
-      pushBits(d);
-      if (me.phase === 'boot') { me.phase = 'gen'; startBus(); void showReply(me); return; }
-      if (!raf) raf = requestAnimationFrame(paint);
+      if (me.phase === 'boot') { me.phase = 'gen'; startFlow(reply); void showReply(me); }
     }, ac.signal);
   } catch (e) {
     if (!ac.signal.aborted) {
       const msg = (e as Error).message || '';
-      if (/fetch|network|load failed/i.test(msg)) { c.shown = c.shown.filter((s) => s !== reply); cancelAnimationFrame(raf); finish(); showHelp('offline'); return; }
+      if (/fetch|network|load failed/i.test(msg)) { c.shown = c.shown.filter((s) => s !== reply); stopFlow(); finish(); showHelp('offline'); return; }
       reply.err = true;
       reply.text = `產生失敗：${msg}${/not found/i.test(msg) ? `\n這個模型還沒下載，可在 PowerShell 執行 \`ollama pull ${model}\`。` : ''}`;
     }
   }
-  cancelAnimationFrame(raf);
+  // 文字照穩定的速度顯示完（收到的比顯示的快時會加速追上），再收尾
+  if (!reply.err && !ac.signal.aborted) await drain(reply);
+  stopFlow();
   if (!reply.err) {
     const { body, qs } = splitSuggest(reply.text);
     reply.text = body + (ac.signal.aborted ? (body ? '\n\n（已停止）' : '（已停止）') : '');
@@ -206,7 +228,7 @@ async function showReply(me: NonNullable<typeof gen>) {
 function finish() {
   stopTick();
   gen = null;
-  stopBus();
+  stopFlow();
   render();
   reveal = null;
   // 生成時切到了另一個還沒開始的對話 → 現在輪到它
@@ -329,31 +351,80 @@ async function leaveStage() {
   leaving = false;
 }
 
-/* 輸出速率條：每 120ms 推進一格，高度 = 這段時間收到的字數（模型停頓時只剩一個小點），舊的往左淡出 */
-const BUS = 26;
-let bus: number[] = [];
-let got = 0;
-let busTimer = 0;
-function pushBits(d: string) { got += d.replace(/\s/g, '').length; }
-function startBus() { window.clearInterval(busTimer); bus = Array(BUS).fill(0); got = 0; busTimer = window.setInterval(stepBus, 120); }
-function stopBus() { window.clearInterval(busTimer); }
-const barH = (v: number | undefined) => (v === undefined ? 0 : v <= 0 ? 2 : Math.min(12, 3 + v * 1.6));
-function busHtml() {
-  const cells = Array.from({ length: BUS }, (_, i) => `<i style="height:${barH(bus[i - (BUS - bus.length)])}px"></i>`).join('');
-  return `<span class="ai-bus" aria-hidden="true"><span class="ai-bus-row">${cells}</span></span><span class="ai-bus-t"></span>`;
+/* 平順輸出：
+ * 模型的文字是一陣一陣到的；畫面上改成每一幀依「還沒顯示的字數」調整速度、穩定地一個字一個字長出來，不會一次跳一大段。
+ * 回覆框底部的速率線：每 100ms 取樣一次「這段時間顯示的字數」，平滑後畫成一條持續往左流動的細線（不是一格一格跳）。 */
+let vis = 0; // 已顯示的字數
+let flowRaf = 0;
+let flowLast = 0;
+let rate = 0; // 平滑後的每秒字數
+let samples: number[] = [];
+let sampleAt = 0;
+let sampleAcc = 0;
+let flowReply: Shown | null = null;
+const SPARK_N = 36, SPARK_W = 120, SPARK_H = 14;
+function liveBody(r: Shown) { return splitSuggest(r.text).body; }
+function startFlow(r: Shown) {
+  stopFlow();
+  flowReply = r; vis = 0; rate = 0; samples = Array(SPARK_N).fill(0); sampleAcc = 0;
+  flowLast = sampleAt = performance.now();
+  flowRaf = requestAnimationFrame(flow);
 }
-function stepBus() {
-  bus.push(got);
-  got = 0;
-  if (bus.length > BUS) bus.shift();
-  const row = el?.querySelector<HTMLElement>('.ai-msg.live .ai-bus-row');
-  if (!row) return;
-  const cells = row.children as HTMLCollectionOf<HTMLElement>;
-  for (let i = 0; i < BUS; i++) cells[i].style.height = `${barH(bus[i - (BUS - bus.length)])}px`;
-  if (reduced()) return;
-  // 整排往左滑一格（等速，跟下一格無縫接上），最新一格從底部長出來
-  row.animate([{ transform: 'translateX(5px)' }, { transform: 'none' }], { duration: 120, easing: 'linear' });
-  cells[BUS - 1].animate([{ transform: 'scaleY(0)' }, { transform: 'none' }], { duration: 160, easing: EASE_IN });
+function stopFlow() { cancelAnimationFrame(flowRaf); flowRaf = 0; flowReply = null; }
+function flow(t: number) {
+  flowRaf = requestAnimationFrame(flow);
+  const r = flowReply!;
+  const dt = Math.min(0.1, (t - flowLast) / 1000);
+  flowLast = t;
+  const total = liveBody(r).length;
+  const back = total - vis;
+  if (back > 0) {
+    const speed = reduced() ? Infinity : Math.min(900, Math.max(28, back * 6)); // 落後越多跑越快
+    const step = Math.min(back, speed * dt);
+    vis += step; sampleAcc += step;
+  }
+  while (t - sampleAt >= 100) { samples.push(sampleAcc * 10); samples.shift(); sampleAcc = 0; sampleAt += 100; }
+  rate += (samples[samples.length - 1] - rate) * Math.min(1, dt * 6);
+  if (gen?.shown && cur === gen.conv) { render(true); drawSpark((t - sampleAt) / 100); }
+}
+/** 等畫面把收到的字都顯示完（最多再等 1.5 秒） */
+async function drain(r: Shown) {
+  const t0 = performance.now();
+  while (flowReply === r && vis < liveBody(r).length - 0.5 && performance.now() - t0 < 1500) await sleep(30);
+}
+function sparkHtml() {
+  return `<svg class="ai-spark" viewBox="0 0 ${SPARK_W} ${SPARK_H}" aria-hidden="true"><path class="a"/><path class="l"/></svg><span class="ai-bus-t"></span>`;
+}
+function drawSpark(frac: number) {
+  const sv = el?.querySelector('.ai-msg.live .ai-spark');
+  if (!sv) return;
+  const max = Math.max(60, ...samples);
+  const dx = SPARK_W / (SPARK_N - 2);
+  // 每 100ms 往左平移一格，用小數位移讓整條線連續流動
+  const pts = samples.map((v, i) => [ (i - frac) * dx, SPARK_H - 1.5 - (v / max) * (SPARK_H - 3) ]);
+  let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; const mx = (x0 + x1) / 2; d += `C${mx.toFixed(1)} ${y0.toFixed(1)} ${mx.toFixed(1)} ${y1.toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}`; }
+  sv.querySelector('.l')!.setAttribute('d', d);
+  sv.querySelector('.a')!.setAttribute('d', `${d}L${pts[pts.length - 1][0].toFixed(1)} ${SPARK_H}L${pts[0][0].toFixed(1)} ${SPARK_H}Z`);
+}
+
+/* 指向板上元件：[文字](#U1,W3) → 可滑過的高亮文字；回覆裡單獨出現的代號（U1、W3…）也一樣 */
+const RS = '\u0001', RM = '\u0002', RE = '\u0003';
+function withRefs(text: string, refs: Set<string>): string {
+  if (!refs.size) return toHtml(text);
+  const pre = text.replace(/\[([^\]\n]+)\]\(#?([A-Za-z0-9, ]+)\)/g, (_, t, ids) => `${RS}${ids.replace(/\s/g, '')}${RM}${t}${RE}`);
+  let html = toHtml(pre).replace(new RegExp(`${RS}([^${RM}]*)${RM}([\\s\\S]*?)${RE}`, 'g'), (_, ids: string, t: string) => {
+    const ok = ids.split(',').filter((x) => refs.has(x.toUpperCase()));
+    return ok.length ? `<span class="ai-ref" data-ref="${ok.join(',').toUpperCase()}">${t}</span>` : t;
+  });
+  // 單獨出現的代號（不在標籤或已標記的文字裡）
+  let depth = 0;
+  html = html.split(/(<[^>]+>)/).map((seg) => {
+    if (seg.startsWith('<')) { if (seg.startsWith('<span class="ai-ref"')) depth++; else if (seg === '</span>' && depth) depth--; return seg; }
+    if (depth) return seg;
+    return seg.replace(/\b(U\d+|W\d+|SW\d+|LED\d+|R\d+|PS\d+|S\d+)\b/g, (m) => (refs.has(m) ? `<span class="ai-ref" data-ref="${m}">${m}</span>` : m));
+  }).join('');
+  return html;
 }
 
 function paintState() {
@@ -361,7 +432,7 @@ function paintState() {
   syncStage();
   // 生成中：回覆框底部的秒數與字數
   const bt = el.querySelector<HTMLElement>('.ai-msg.live .ai-bus-t');
-  if (bt && gen) bt.innerHTML = `正在寫… ${((performance.now() - gen.t0) / 1000).toFixed(1)} 秒 · <b>${gen.chars}</b> 字`;
+  if (bt && gen) bt.innerHTML = `正在寫… ${((performance.now() - gen.t0) / 1000).toFixed(1)} 秒 · <b>${Math.round(rate)}</b> 字／秒`;
   if (!stage || leaving) return;
   const t0 = Number(stage.dataset.t0);
   const secs = ((performance.now() - t0) / 1000).toFixed(1);
@@ -417,7 +488,7 @@ function revealLines(b: HTMLElement) {
 }
 
 /** 串流中：還沒收尾的 ** 或 ` 先補上，不讓符號露出來 */
-const tidy = (t: string) => { let x = t.replace(/(^|\n)[-*#\d.\s]*$/, '$1'); if ((x.match(/\*\*/g) || []).length % 2) x += '**'; if ((x.match(/`/g) || []).length % 2) x += '`'; return x.replace(/\*\*\*\*$/, ''); };
+const tidy = (t: string) => { let x = t.replace(/(^|\n)[-*#\d.\s]*$/, '$1').replace(/\[([^\]\n]*)(\]\(#?[^)\n]*)?$/, '$1'); if ((x.match(/\*\*/g) || []).length % 2) x += '**'; if ((x.match(/`/g) || []).length % 2) x += '`'; return x.replace(/\*\*\*\*$/, ''); };
 
 /** 畫出目前對話；streaming=true 時只更新正在生成的那一則（文字邊生成邊顯示） */
 function render(streaming = false) {
@@ -434,13 +505,16 @@ function render(streaming = false) {
   const bubble = (s: Shown, i: number) => {
     if (s.role === 'user') return `<div class="ai-msg u${i === 0 ? ' first' : ''}">${esc(s.text)}</div>`;
     const isLive = s === live;
-    const body = isLive ? tidy(splitSuggest(s.text).body) : s.text;
-    const foot = isLive ? `<div class="ai-foot-l">${busHtml()}</div>` : s.secs ? `<div class="ai-foot-l"><small class="ai-meta">${s.secs} 秒 · ${esc(model)}</small></div>` : '';
-    return `<div class="ai-msg a${s.err ? ' err' : ''}${isLive ? ' live' : ''}"><div class="ai-md">${toHtml(body)}</div>${foot}</div>`;
+    const body = isLive ? tidy(liveBody(s).slice(0, Math.floor(vis))) : s.text;
+    const foot = isLive ? `<div class="ai-foot-l">${sparkHtml()}</div>` : s.secs ? `<div class="ai-foot-l"><small class="ai-meta">${s.secs} 秒 · ${esc(model)}</small></div>` : '';
+    return `<div class="ai-msg a${s.err ? ' err' : ''}${isLive ? ' live' : ''}"><div class="ai-md">${withRefs(body, cur!.refs)}</div>${foot}</div>`;
   };
   if (streaming) {
     const md = box.querySelector<HTMLElement>('.ai-msg.live .ai-md');
-    if (md && live) md.innerHTML = toHtml(tidy(splitSuggest(live.text).body));
+    if (md && live) {
+      const html = withRefs(tidy(liveBody(live).slice(0, Math.floor(vis))), cur.refs);
+      if (md.dataset.h !== html) { md.innerHTML = html; md.dataset.h = html; }
+    }
     if (stick) log.scrollTop = log.scrollHeight;
     return;
   }

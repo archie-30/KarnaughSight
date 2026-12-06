@@ -71,7 +71,11 @@ export interface BoardInfo {
   rows: { m: number; f: number; want: number | null }[]; // want：主畫面的值（null＝無法比較，2＝任意項）
   mainExpr: string | null;
   burnt: boolean;
+  layout?: string; // 板上零件與接線清單（有代號 U1、W3…）
 }
+
+/** 讓回覆可以指向板上的元件或線：使用者滑過那段文字時，板上會高亮 */
+export const REF_RULE = '提到板上某個零件或某幾條線時，用 [說明文字](#代號) 標出來，多個代號用逗號分隔，例如：[這條綠線把開關 A 接到反相器](#W5)、[兩顆 AND 晶片](#U2,U3)。代號只能用資料裡出現過的。每一段說明盡量至少標一次，但不要整句都是連結。';
 
 /** 接線頁：麵包板電路解說（含與主畫面比對） */
 export function boardPrompt(info: BoardInfo, detail: boolean): ChatMsg[] {
@@ -88,12 +92,13 @@ export function boardPrompt(info: BoardInfo, detail: boolean): ChatMsg[] {
     info.mainExpr === null ? '主畫面：變數數量不同，無法比較' : `主畫面的最簡式：F = ${info.mainExpr}`,
     info.mainExpr === null ? '' : diff.length ? `和主畫面不同的列：${diff.map((r) => `m${r.m}（${r.m.toString(2).padStart(k, '0')}）電路=${r.f}、應為=${r.want}`).join('；')}` : '和主畫面完全相同。',
     info.burnt ? '注意：有 LED 沒有串聯電阻，實際會燒壞。' : '',
+    info.layout ? `\n目前板子上的實際配置（代號：U＝晶片、SW＝DIP 開關、LED、R＝電阻、PS＝電源、W＝導線）：\n${info.layout}` : '',
   ].filter(Boolean);
   const ask = diff.length
     ? '請解釋：1) 這個電路現在實際算出什麼函數；2) 跟主畫面不同的那幾列代表什麼；3) 最可能接錯的地方（例如少了反相、某個 AND 輸入接錯、OR 少接一項），以及怎麼檢查。'
     : '請解釋：1) 這個電路怎麼算出這個函數（訊號從開關經過哪些閘到 LED）；2) 每顆晶片的角色；3) 實作時要注意的地方（電源、接地、LED 串電阻）。';
   return [
-    { role: 'system', content: `${RULES}\n${lenRule(detail)}` },
+    { role: 'system', content: `${RULES}\n${lenRule(detail)}\n${REF_RULE}` },
     { role: 'user', content: `以下是程式模擬麵包板電路的結果：\n${lines.join('\n')}\n\n${ask}` },
   ];
 }
