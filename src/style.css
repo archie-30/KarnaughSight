@@ -385,7 +385,7 @@ input.rolling::placeholder { color: transparent; }
 
 /* 麵包板（v0.8.0，照 Tinkercad 範本：扁平向量風） */
 .bb-app { display: flex; flex-direction: column; user-select: none; -webkit-user-select: none; }
-.bb-stage { display: grid; grid-template-columns: minmax(0, 1fr) var(--bb-pw, 360px); gap: var(--gap); height: calc(100vh - 108px); min-height: 480px; }
+.bb-stage { display: grid; grid-template-columns: minmax(0, 1fr) var(--bb-pw, 360px); gap: var(--gap); grid-template-rows: minmax(0, 1fr); height: calc(100vh - 108px); min-height: 480px; }
 @media (max-width: 900px) { .bb-stage { grid-template-columns: 1fr; height: auto; } .bb-card { height: 64vh; } }
 .bb-card { display: flex; flex-direction: column; padding: 0; overflow: hidden; min-height: 0; }
 .bb-canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #F4F5F7; cursor: grab; }
@@ -545,7 +545,7 @@ input.rolling::placeholder { color: transparent; }
 .bb-msg.on { opacity: 1; transform: translate(-50%, 0); }
 .bb-msg.err { background: var(--err); }
 /* 右側面板 */
-.bb-panel { position: relative; padding: 14px; display: flex; flex-direction: column; gap: 8px; overflow: visible; }
+.bb-panel { position: relative; min-height: 0; padding: 14px; display: flex; flex-direction: column; gap: 8px; overflow: visible; }
 .bb-stage.bb-anim { transition: grid-template-columns 220ms cubic-bezier(0.23, 1, 0.32, 1); }
 .bb-stage.bb-sizing, .bb-stage.bb-sizing * { cursor: col-resize !important; user-select: none; }
 /* 右欄左緣拖動把手：平時隱形，滑過時出現一條細藍線 */
@@ -564,6 +564,7 @@ input.rolling::placeholder { color: transparent; }
 .bb-tabs[data-on="out"] .bb-tabthumb { transform: translateX(100%); }
 .bb-tabs[data-on="steps"] .bb-tabthumb { transform: translateX(200%); }
 .bb-tabbody { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.bb-tabbody > * { flex-shrink: 0; } /* 欄內捲動時內容不被壓扁 */
 /* 搜尋框沿用主畫面輸入框（Fluent 底線），只調整尺寸與字型 */
 input.bb-search { flex: none; width: 100%; height: var(--ctl-h); padding: 0 10px; font: 13px var(--font); border-radius: var(--r-ctl); }
 input.bb-search:focus { padding-bottom: 0; }
@@ -625,7 +626,7 @@ html { scrollbar-gutter: stable; } /* 開關彈窗時捲軸消失不會讓畫面
 .bb-test-msg .ok { color: var(--ok); font-weight: 600; }
 .bb-test-msg .bad { color: var(--err); font-weight: 600; }
 .bb-kml { margin: 2px 0 0; font: 600 13px var(--mono); }
-.bb-km .kmap-wrap { margin: 0; }
+.bb-km .kmap-wrap { margin: 0; padding: 0; overflow: visible; }
 .bb-km .kmap { width: 100%; max-width: 320px; height: auto; }
 .bb-km .kmap-wrap.layers { display: flex; flex-direction: column; gap: 6px; }
 .bb-km .cell rect { transition: fill 160ms var(--out), stroke 160ms var(--out); }
