@@ -1401,6 +1401,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     }
     renderParts();
     renderOut();
+    setTab('out'); // 放到麵包板後，右欄直接切到「推導結果」
     record();
     animView(fitTarget());
     say(`已放上 ${r.chips.map((c) => `74HC${c.slice(2)}`).join('、')}，接好 ${r.board.wires.length} 條線；可按 Ctrl+Z 復原`);
