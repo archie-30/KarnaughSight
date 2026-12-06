@@ -690,17 +690,19 @@ html.ai-open .body { margin-left: var(--ai-w); }
 .ai-ph { font-size: 13px; font-weight: 600; color: var(--text); }
 .ai-sub { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .ai-sub b { font-weight: 600; color: var(--text-2); }
-/* B3：晶片＋進度環 */
-.b3 { width: 120px; height: 120px; }
-.b3 .trk, .b3 .arc { fill: none; stroke-width: 3; }
-.b3 .trk { stroke: #e6e6e6; }
-.b3 .arc { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 1 150; animation: b3-arc 1.8s cubic-bezier(0.33, 0, 0.67, 1) infinite; }
-.b3 .rot { transform-origin: 60px 60px; animation: b3-rot 1.8s linear infinite; }
-.b3 .chip rect { fill: var(--card); stroke: #616161; stroke-width: 1.6; }
-.b3 .chip circle { fill: #616161; }
-.b3 .pin { stroke: #616161; stroke-width: 1.6; stroke-linecap: round; }
-@keyframes b3-rot { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
-@keyframes b3-arc { 0% { stroke-dasharray: 1 150; stroke-dashoffset: 0; } 50% { stroke-dasharray: 62 150; stroke-dashoffset: -16; } 100% { stroke-dasharray: 62 150; stroke-dashoffset: -99; } }
+/* B1：走線上電（WAAPI 依時間軸點亮，見 aiPanel.ts powerUp） */
+.b1 { width: 220px; height: 120px; }
+.b1 path { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.b1 .base path { stroke: #e0e0e0; }
+.b1 .tm circle { fill: var(--card); stroke: #c8c8c8; stroke-width: 1.6; }
+.b1 .tmo circle { fill: var(--accent); fill-opacity: 0; }
+.b1 .lit path { stroke: var(--accent); stroke-dasharray: 100 100; stroke-dashoffset: 100; }
+.b1 .pins path { stroke: #c8c8c8; }
+.b1 .pino path { stroke: var(--accent); stroke-opacity: 0; }
+.b1 .body { fill: var(--card); stroke: #616161; stroke-width: 1.6; }
+.b1 .core { fill: #cfe4fa; fill-opacity: 0; transform-box: fill-box; transform-origin: center; }
+.b1 .lbl { font: 600 11px var(--mono); fill: #616161; fill-opacity: .6; text-anchor: middle; }
+.b1.still .lit path { stroke-dashoffset: 0; } .b1.still .tmo circle, .b1.still .core { fill-opacity: 1; } .b1.still .pino path { stroke-opacity: 1; }
 /* G2：邏輯分析儀波形 */
 .g2 { width: min(100%, 342px); height: auto; }
 .g2 .lb text { font: 600 11px var(--mono); fill: #8a8a8a; }
@@ -736,6 +738,5 @@ html.ai-open .body { margin-left: var(--ai-w); }
 @media (prefers-reduced-motion: reduce) {
   .ai-side, .ai-side.in { transition: none; }
   .ai-msg, .ai-chip, .ai-help { animation: none; }
-  .b3 .rot, .b3 .arc { animation: none; } .b3 .arc { stroke-dasharray: 25 150; }
   .g2 .scr { animation-duration: 12s; }
 }
