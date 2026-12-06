@@ -1261,8 +1261,12 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       } else {
         const q = b.parts.find((x) => x.id === r.id);
         if (!q) continue;
-        const bx = partBox(q);
-        out += `<rect class="bb-aip" x="${bx.x0 - 4}" y="${bx.y0 - 4}" width="${bx.x1 - bx.x0 + 8}" height="${bx.y1 - bx.y0 + 8}" rx="4" transform="translate(${q.x} ${q.y}) rotate(${q.rot})"/>`;
+        // 用零件圖實際畫出來的外框（含腳），不用拖曳判定用的大框，才會剛好框住
+        const art = gParts.querySelector<SVGGraphicsElement>(`[data-part="${r.id}"] .bb-art`);
+        let bx = { x: 0, y: 0, width: 0, height: 0 };
+        try { if (art) bx = art.getBBox(); } catch { /* 不在畫面上 */ }
+        if (!bx.width) { const pb = partBox(q); bx = { x: pb.x0, y: pb.y0, width: pb.x1 - pb.x0, height: pb.y1 - pb.y0 }; }
+        out += `<rect class="bb-aip" x="${bx.x - 3}" y="${bx.y - 3}" width="${bx.width + 6}" height="${bx.height + 6}" rx="3" transform="translate(${q.x} ${q.y}) rotate(${q.rot})"/>`;
       }
     }
     layer.innerHTML = out;
