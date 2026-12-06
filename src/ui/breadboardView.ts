@@ -1,5 +1,5 @@
 import {
-  ALL_HOLES, BOARDS, BOARD_DY, holeName, netKey as netKeyOf, BX, COLS, GAP, setCols, P, WORLD_H, isRailCol, derive, holePos, IC_INFO, insertedHoles, insertion, isIC, pinDefs, pinPos, simulate, stripHole,
+  ALL_HOLES, BOARDS, BOARD_DY, holeName, netKey as netKeyOf, BX, COLS, GAP, setCols, P, WORLD_H, isRailCol, derive, flipW, localPin, holePos, IC_INFO, insertedHoles, insertion, isIC, pinDefs, pinPos, simulate, stripHole,
   type BWire, type Board, type End, type Hole, type LedState, type Part, type PartType,
 } from '../logic/breadboard';
 import { coverToString, minimize } from '../logic/qm';
@@ -107,6 +107,14 @@ function partArt(p: Part): string {
 }
 /** 零件外框（世界座標，未旋轉）：用來決定「符合畫面」的範圍 */
 function partBox(p: Part): { x0: number; y0: number; x1: number; y1: number } {
+  const b0 = partBox0(p);
+  if (!p.flip) return b0;
+  const W = flipW(p.type);
+  return { x0: W - b0.x1, y0: b0.y0, x1: W - b0.x0, y1: b0.y1 };
+}
+/** 鏡射用的 SVG 變換（放在旋轉之後、零件圖之前） */
+const mirTf = (p: Part) => (p.flip ? ` translate(${flipW(p.type)} 0) scale(-1 1)` : '');
+function partBox0(p: Part): { x0: number; y0: number; x1: number; y1: number } {
   if (p.type === 'BAT') return { x0: -78, y0: -124, x1: 80, y1: 16 };
   if (p.type === 'LED') return { x0: -8, y0: -64, x1: P + 8, y1: 4 };
   if (p.type === 'SW') return { x0: -10, y0: -40, x1: 2 * P + 10, y1: 4 };
@@ -134,6 +142,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
             <button class="bb-tb" id="bb-del" title="刪除（Delete）" aria-label="刪除"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M6 2h4l.5 1H13v1.2H3V3h2.5zM4 5h8l-.6 8.2a1 1 0 0 1-1 .9H5.6a1 1 0 0 1-1-.9z"/></svg></button>
             <span class="bb-sep"></span>
             <button class="bb-tb" id="bb-rot" title="旋轉 30°（R）" aria-label="旋轉"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M8 2.5a5.5 5.5 0 1 0 5.2 7.3l-1.2-.4A4.2 4.2 0 1 1 8 3.8c1 0 1.9.4 2.6 1L9 6.5h4.2V2.3l-1.5 1.5A5.4 5.4 0 0 0 8 2.5z"/></svg></button>
+            <button class="bb-tb" id="bb-flip" title="鏡射（M）" aria-label="鏡射"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M7.35 1.5h1.3v13h-1.3zM6 4v8L1.5 12zM10 4l4.5 8H10zm1.3 2.4v4.3h2.4z"/></svg></button>
             <div class="bb-colwrap"><button class="bb-tb wide" id="bb-col" title="線色（數字鍵 1–9）" aria-label="線色" aria-expanded="false"><span class="bb-colsw" id="bb-colsw"></span><svg viewBox="0 0 16 16" width="10" height="10" fill="currentColor"><path d="M3.5 6 8 10.5 12.5 6z"/></svg></button><div class="bb-colpop" id="bb-colpop" role="menu"></div></div><div class="bb-colrow" id="bb-colrow" role="group" aria-label="線色"></div>
             <span class="bb-sep"></span>
             <button class="bb-tb" id="bb-fit" title="縮放至全部（F）" aria-label="縮放至全部"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M2 2h4v1.3H3.3V6H2zm8 0h4v4h-1.3V3.3H10zM2 10h1.3v2.7H6V14H2zm10.7 0H14v4h-4v-1.3h2.7z"/></svg></button>
@@ -330,7 +339,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       }
       // ON/OFF 字樣放在會發光的 .bb-art 外面，選取時才不會被藍色光暈蓋住
       const swt = p.type === 'SW' ? `<text class="bb-swst${p.v ? ' on' : ''}" x="${P}" y="-23" text-anchor="middle">${p.v ? 'ON' : 'OFF'}</text>` : '';
-      s += `<g class="${cls}" data-part="${p.id}"${stageP.has(p.id) ? ` style="--d:${stageP.get(p.id)}ms"` : ''} transform="translate(${p.x} ${p.y}) rotate(${p.rot})"><g class="bb-art">${partArt(p)}</g>${swt}${ends}${lab}${pins}</g>`;
+      s += `<g class="${cls}" data-part="${p.id}"${stageP.has(p.id) ? ` style="--d:${stageP.get(p.id)}ms"` : ''} transform="translate(${p.x} ${p.y}) rotate(${p.rot})"><g class="bb-mir${p.flip ? ' on' : ''}"${p.flip ? ` transform="${mirTf(p).trim()}"` : ''}><g class="bb-art">${partArt(p)}</g>${ends}${pins}</g>${swt}${lab}</g>`;
     }
     freshPart = -1; stageP = new Map();
     prevJ = nowJ;
@@ -474,6 +483,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     hooks.histChanged?.(busy || undoS.length > 0, !busy && redoS.length > 0);
     dis('#bb-del', busy || !sel || running);
     dis('#bb-rot', busy || sel?.k !== 'part' || running);
+    dis('#bb-flip', busy || sel?.k !== 'part' || running);
     dis('#bb-col', false); // 接線前就能先選顏色
     for (const id of ['#bb-fit', '#bb-clear', '#bb-run']) dis(id, busy);
     const c = busy ? wireColor : sel?.k === 'wire' ? b.wires.find((w) => w.id === sel!.id)?.color ?? wireColor : wireColor;
@@ -513,6 +523,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     if (btn.id === 'bb-col') { setColPop(!colPop.classList.contains('open')); return; }
     if (btn.id === 'bb-del') removeSel();
     else if (btn.id === 'bb-rot') rotateSel();
+    else if (btn.id === 'bb-flip') flipSel();
   });
   addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest('.bb-colwrap')) setColPop(false); });
 
@@ -531,7 +542,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     if (sel?.k !== 'part' || running) return;
     const p = partOf(sel.id);
     const defs = pinDefs(p.type);
-    const cc = { x: defs.reduce((s2, d) => s2 + d.dx, 0) / defs.length, y: defs.reduce((s2, d) => s2 + d.dy, 0) / defs.length };
+    const lp = defs.map((_, n) => localPin(p, n));
+    const cc = { x: lp.reduce((s2, d) => s2 + d.dx, 0) / lp.length, y: lp.reduce((s2, d) => s2 + d.dy, 0) / lp.length };
     const R = (deg: number) => rot(cc.x, cc.y, deg);
     if (rotAnchor?.id !== p.id) { const r0 = R(p.rot); rotAnchor = { id: p.id, cx: p.x + r0.x, cy: p.y + r0.y }; }
     p.rot = (p.rot + 30) % 360;
@@ -542,6 +554,24 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     renderParts();
     renderOut();
     rotAnchor = k;
+  }
+  /** M：左右鏡射（照 Tinkercad），腳的中心位置不變；有插在板上就重新吸到孔 */
+  function flipSel() {
+    if (sel?.k !== 'part' || running) return;
+    const p = partOf(sel.id);
+    const n = pinDefs(p.type).length;
+    const mid = () => { let x = 0, y = 0; for (let i = 0; i < n; i++) { const q = pinPos(p, i); x += q.x; y += q.y; } return { x: x / n, y: y / n }; };
+    const m0 = mid();
+    p.flip = !p.flip;
+    const m1 = mid();
+    p.x += m0.x - m1.x; p.y += m0.y - m1.y;
+    if (p.rot % 90 === 0) { const s2 = snapOrigin(p, p.x, p.y); p.x = s2.x; p.y = s2.y; }
+    rotAnchor = null;
+    renderParts();
+    renderOut();
+    // 翻面動畫：從中間窄窄地展開（減速），不彈跳
+    const art = gParts.querySelector<SVGElement>(`[data-part="${p.id}"] .bb-art`);
+    if (art && !reduced()) { art.style.transformBox = 'fill-box'; art.style.transformOrigin = 'center'; art.animate([{ transform: 'scaleX(.15)', opacity: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'cubic-bezier(0.1, 0.9, 0.2, 1)' }); }
   }
   function dupSel() {
     if (sel?.k !== 'part') return;
@@ -580,7 +610,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     const pins = loose ? freePins(p.id) : [];
     let best: { x: number; y: number; d: number; pin: { x: number; y: number } | null } | null = null;
     pinDefs(p.type).forEach((_, n) => {
-      const d0 = rot(pinDefs(p.type)[n].dx, pinDefs(p.type)[n].dy, p.rot);
+      const lp0 = localPin(p, n), d0 = rot(lp0.dx, lp0.dy, p.rot);
       const wx = ox + d0.x, wy = oy + d0.y;
       const consider = (q: { x: number; y: number }, pin: { x: number; y: number } | null) => {
         const d = Math.hypot(q.x - wx, q.y - wy);
@@ -982,6 +1012,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     if (e.key === 'Escape' && sel) { sel = null; renderParts(); return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !running) { e.preventDefault(); removeSel(); }
     else if (k === 'r' && !mod) rotateSel();
+    else if (k === 'm' && !mod) flipSel();
     else if (k === 'f' && !mod) fitAnim();
     else if (mod && k === 'd') { e.preventDefault(); dupSel(); }
   });
@@ -1291,7 +1322,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
         let bx = { x: 0, y: 0, width: 0, height: 0 };
         try { if (art) bx = art.getBBox(); } catch { /* 不在畫面上 */ }
         if (!bx.width) { const pb = partBox(q); bx = { x: pb.x0, y: pb.y0, width: pb.x1 - pb.x0, height: pb.y1 - pb.y0 }; }
-        out += `<rect class="bb-aip" x="${bx.x - 3}" y="${bx.y - 3}" width="${bx.width + 6}" height="${bx.height + 6}" rx="3" transform="translate(${q.x} ${q.y}) rotate(${q.rot})"/>`;
+        out += `<rect class="bb-aip" x="${bx.x - 3}" y="${bx.y - 3}" width="${bx.width + 6}" height="${bx.height + 6}" rx="3" transform="translate(${q.x} ${q.y}) rotate(${q.rot})${mirTf(q)}"/>`;
       }
     }
     layer.innerHTML = out;

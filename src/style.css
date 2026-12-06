@@ -390,6 +390,8 @@ input.rolling::placeholder { color: transparent; }
 .bb-tb:disabled, .bb-pill:disabled { opacity: .35; cursor: default; }
 .bb-colsw { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); transition: background-color 120ms var(--out); }
 .bb-colwrap { position: relative; }
+/* 鏡射後零件上的字反過來再翻回來，保持可讀 */
+.bb-mir.on text { transform-box: fill-box; transform-origin: center; transform: scaleX(-1); }
 /* 工具列夠寬：直接列出 12 個顏色，不用下拉 */
 .bb-colrow { display: none; flex: none; }
 .bb-bar.cols-inline .bb-colrow { display: block; }
@@ -491,7 +493,7 @@ input.rolling::placeholder { color: transparent; }
 .bb-onsw { fill: #f5f5f5; stroke: #bdbdbd; }
 .bb-psut { font: 600 5px var(--font); fill: #9e9e9e; pointer-events: none; }
 .bb-part.sel .bb-art { filter: drop-shadow(0 0 1.2px var(--accent)) drop-shadow(0 0 .6px var(--accent)); }
-.bb-in > .bb-art { animation: bb-in 200ms var(--out) both; transform-box: fill-box; transform-origin: center; }
+.bb-in > .bb-mir > .bb-art { animation: bb-in 200ms var(--out) both; transform-box: fill-box; transform-origin: center; }
 @keyframes bb-in { from { opacity: 0; scale: .96; } to { opacity: 1; scale: 1; } }
 /* 注意：零件外層不能用 fill-box，否則 rotate() 會繞外框角落轉，腳就對不到孔 */
 /* 跳線：細、純色、直線 */
@@ -503,7 +505,7 @@ input.rolling::placeholder { color: transparent; }
 @keyframes bb-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 /* 一鍵放上：零件依序淡入落下，跳線依序畫出（延遲由 --d 決定） */
 .bb-part.bb-st { animation: bb-fade-in 180ms var(--out) var(--d, 0ms) both; }
-.bb-part.bb-st > .bb-art { animation: bb-drop 240ms var(--out) var(--d, 0ms) both; }
+.bb-part.bb-st > .bb-mir > .bb-art { animation: bb-drop 240ms var(--out) var(--d, 0ms) both; }
 @keyframes bb-drop { from { translate: 0 -6px; } }
 .bb-w.bb-st .bb-wire { stroke-dasharray: 1; animation: bb-draw 200ms var(--out) var(--d, 0ms) both; }
 .bb-w.bb-st .bb-wend { animation: bb-fade-in 120ms var(--out) calc(var(--d, 0ms) + 120ms) both; }
@@ -533,7 +535,7 @@ input.rolling::placeholder { color: transparent; }
 @keyframes bb-joint-in { from { transform: scale(.4); opacity: 0; } }
 .bb-joint.still { animation: none; }
 .bb-snapring { fill: none; stroke: #2fa84f; stroke-width: 1.4; pointer-events: none; animation: bb-joint-in .18s cubic-bezier(.23,1,.32,1); transform-box: fill-box; transform-origin: center; }
-@media (prefers-reduced-motion: reduce) { .bb-part.bb-st, .bb-part.bb-st > .bb-art, .bb-w.bb-st .bb-wire, .bb-w.bb-st .bb-wend, .bb-joint, .bb-snapring, .bb-alignseg, .bb-slide.flip, .bb-knob.flip { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .bb-part.bb-st, .bb-part.bb-st > .bb-mir > .bb-art, .bb-w.bb-st .bb-wire, .bb-w.bb-st .bb-wend, .bb-joint, .bb-snapring, .bb-alignseg, .bb-slide.flip, .bb-knob.flip { animation: none; } }
 .bb-pinout { fill: #c4c4c4; pointer-events: none; }
 .bb-guide { fill: none; stroke: #8fd0f5; stroke-width: .7; pointer-events: none; }
 .bb-tmp { fill: none; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
@@ -589,7 +591,7 @@ input.bb-search:focus { padding-bottom: 0; }
 .bb-it small { font-size: 11px; color: var(--text-2); }
 .bb-note { margin: 4px 2px; font-size: 12px; color: var(--text-2); }
 .ws-err { margin: 6px 0 0; color: var(--err); font-size: 13px; }
-@media (prefers-reduced-motion: reduce) { .bb-in > .bb-art, .bb-draw, .bb-item, .bb-halo { animation: none; } .bb-insp, .bb-colpop, .bb-tip, .bb-msg, .bb-knob, .bb-tabthumb, .bb-dome, .bb-slide, .bb-menu { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .bb-in > .bb-mir > .bb-art, .bb-draw, .bb-item, .bb-halo { animation: none; } .bb-insp, .bb-colpop, .bb-tip, .bb-msg, .bb-knob, .bb-tabthumb, .bb-dome, .bb-slide, .bb-menu { transition: none; } }
 
 /* 彈窗（化簡過程、邏輯閘說明） */
 .modal { padding: 0; border: 0; background: transparent; max-width: min(860px, calc(100vw - 48px)); width: 100%; max-height: calc(100vh - 64px); overflow: visible; }

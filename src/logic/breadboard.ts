@@ -81,6 +81,7 @@ export const isIC = (t: PartType): t is ICType => t in IC_INFO;
 export interface Part {
   id: number; type: PartType; x: number; y: number; rot: number; // 順時針角度，每次 30 度
   label?: string; v?: 0 | 1; color?: string; ohms?: number; bits?: number;
+  flip?: boolean; // 左右鏡射（先鏡射、再旋轉）
 }
 export type End = { h: Hole } | { p: number; n: number };
 export interface BWire { id: number; a: End; b: End; color: string; pts?: { x: number; y: number }[]; thick?: boolean }
@@ -110,8 +111,18 @@ export function pinDefs(t: PartType): PinDef[] {
     default: return [{ name: '＋ 5V', dx: 0, dy: 0 }, { name: '－ GND', dx: P, dy: 0 }];
   }
 }
-export function pinPos(p: Part, n: number): { x: number; y: number } {
+/** 鏡射的對稱軸：所有腳 x 的最小＋最大（x → W − x） */
+export function flipW(t: PartType): number {
+  const xs = pinDefs(t).map((d) => d.dx);
+  return Math.min(...xs) + Math.max(...xs);
+}
+/** 零件座標系裡第 n 隻腳的位置（已套用鏡射，還沒旋轉） */
+export function localPin(p: Part, n: number): { dx: number; dy: number } {
   const d = pinDefs(p.type)[n];
+  return p.flip ? { dx: flipW(p.type) - d.dx, dy: d.dy } : { dx: d.dx, dy: d.dy };
+}
+export function pinPos(p: Part, n: number): { x: number; y: number } {
+  const d = localPin(p, n);
   const a = (p.rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
   const r = (v: number) => Math.round(v * 1e6) / 1e6;
   return { x: r(p.x + d.dx * c - d.dy * s), y: r(p.y + d.dx * s + d.dy * c) };
