@@ -390,6 +390,14 @@ input.rolling::placeholder { color: transparent; }
 .bb-tb:disabled, .bb-pill:disabled { opacity: .35; cursor: default; }
 .bb-colsw { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); transition: background-color 120ms var(--out); }
 .bb-colwrap { position: relative; }
+/* 工具列夠寬：直接列出 12 個顏色，不用下拉 */
+.bb-colrow { display: none; flex: none; }
+.bb-bar.cols-inline .bb-colrow { display: block; }
+.bb-bar.cols-inline .bb-colwrap { display: none; }
+.bb-bar > .bb-grp { flex: none; }
+.bb-colrow .bb-sws { flex-wrap: nowrap; gap: 4px; padding: 0 2px; }
+.bb-colrow .sw { width: 20px; height: 20px; }
+.bb-colrow .sw:hover:not(.on) { box-shadow: inset 0 0 0 1px rgba(0,0,0,.25), 0 0 0 2px #fff, 0 0 0 3.5px var(--stroke-strong); }
 .bb-colpop { position: absolute; top: 40px; left: 0; z-index: 8; padding: 8px; border-radius: 8px; background: #fff; border: 1px solid var(--stroke-strong); box-shadow: 0 4px 12px rgba(0,0,0,.12); opacity: 0; pointer-events: none; transform: translateY(-4px) scale(.96); transform-origin: top left; transition: opacity 140ms var(--out), transform 140ms var(--out); }
 .bb-colpop.open { opacity: 1; pointer-events: auto; transform: none; }
 .bb-colpop .bb-sws { width: 168px; }

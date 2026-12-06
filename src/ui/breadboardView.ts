@@ -134,7 +134,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
             <button class="bb-tb" id="bb-del" title="刪除（Delete）" aria-label="刪除"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M6 2h4l.5 1H13v1.2H3V3h2.5zM4 5h8l-.6 8.2a1 1 0 0 1-1 .9H5.6a1 1 0 0 1-1-.9z"/></svg></button>
             <span class="bb-sep"></span>
             <button class="bb-tb" id="bb-rot" title="旋轉 30°（R）" aria-label="旋轉"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M8 2.5a5.5 5.5 0 1 0 5.2 7.3l-1.2-.4A4.2 4.2 0 1 1 8 3.8c1 0 1.9.4 2.6 1L9 6.5h4.2V2.3l-1.5 1.5A5.4 5.4 0 0 0 8 2.5z"/></svg></button>
-            <div class="bb-colwrap"><button class="bb-tb wide" id="bb-col" title="線色（數字鍵 1–9）" aria-label="線色" aria-expanded="false"><span class="bb-colsw" id="bb-colsw"></span><svg viewBox="0 0 16 16" width="10" height="10" fill="currentColor"><path d="M3.5 6 8 10.5 12.5 6z"/></svg></button><div class="bb-colpop" id="bb-colpop" role="menu"></div></div>
+            <div class="bb-colwrap"><button class="bb-tb wide" id="bb-col" title="線色（數字鍵 1–9）" aria-label="線色" aria-expanded="false"><span class="bb-colsw" id="bb-colsw"></span><svg viewBox="0 0 16 16" width="10" height="10" fill="currentColor"><path d="M3.5 6 8 10.5 12.5 6z"/></svg></button><div class="bb-colpop" id="bb-colpop" role="menu"></div></div><div class="bb-colrow" id="bb-colrow" role="group" aria-label="線色"></div>
             <span class="bb-sep"></span>
             <button class="bb-tb" id="bb-fit" title="縮放至全部（F）" aria-label="縮放至全部"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M2 2h4v1.3H3.3V6H2zm8 0h4v4h-1.3V3.3H10zM2 10h1.3v2.7H6V14H2zm10.7 0H14v4h-4v-1.3h2.7z"/></svg></button>
           </div>
@@ -478,8 +478,27 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     for (const id of ['#bb-fit', '#bb-clear', '#bb-run']) dis(id, busy);
     const c = busy ? wireColor : sel?.k === 'wire' ? b.wires.find((w) => w.id === sel!.id)?.color ?? wireColor : wireColor;
     $<HTMLElement>('#bb-colsw').style.background = c;
+    // 工具列夠寬時直接列出全部顏色（目前顏色有框）
+    const row = $<HTMLElement>('#bb-colrow');
+    if (!row.firstChild) row.innerHTML = swatches(WIRE_COLORS, COLOR_NAMES, c, 'col');
+    else row.querySelectorAll<HTMLElement>('.sw').forEach((x) => x.classList.toggle('on', x.dataset.c === c));
     if (bar.querySelector<HTMLButtonElement>('#bb-col')!.disabled) setColPop(false);
   }
+  // 量看看：全部顏色排得下就用一排色塊，排不下（畫面窄）才改回下拉選單
+  let inlineCols: boolean | null = null;
+  const fitColRow = () => {
+    if (!bar.clientWidth) return;
+    bar.classList.add('cols-inline');
+    const fits = bar.scrollWidth <= bar.clientWidth + 1;
+    if (!fits) bar.classList.remove('cols-inline');
+    if (inlineCols !== null && inlineCols !== fits && !reduced()) {
+      const t = $<HTMLElement>(fits ? '#bb-colrow' : '.bb-colwrap');
+      t.animate([{ opacity: 0, transform: 'translateY(-2px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'cubic-bezier(0.1, 0.9, 0.2, 1)' });
+    }
+    if (fits) setColPop(false);
+    inlineCols = fits;
+  };
+  new ResizeObserver(fitColRow).observe(bar);
   const setColPop = (on: boolean) => {
     if (on) colPop.innerHTML = swatches(WIRE_COLORS, COLOR_NAMES, sel?.k === 'wire' && !wiring ? b.wires.find((w) => w.id === sel!.id)?.color : wireColor, 'col');
     colPop.classList.toggle('open', on);
