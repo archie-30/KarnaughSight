@@ -41,8 +41,8 @@ export function buildGates(n: number, terms: Lit[][]): { gates: Gate[]; out: str
   return { gates, out: chain('OR', termNets), nots };
 }
 
-const isRail = (c: number, cols: number) => c < cols - 1 && c % 6 !== 5;
-const railOK = (c: number) => c % 6 !== 5; // 欄數最後會再加大，這裡只看 5 孔分組
+const isRail = (c: number, cols: number) => c >= 0 && c < cols;
+const railOK = (c: number) => c >= 0; // 電源軌每一欄都有孔
 
 interface Opts { boards: 1 | 2; split: number; topFirst: Record<Kind, boolean>; gap: number; tries: number }
 const BUSY = '線太密，一塊板子排不下';
@@ -63,11 +63,11 @@ export function autoBuild(n: number, terms: Lit[][], startId: number): AutoResul
   const score = (r: AutoResult) => (r.ok ? r.board.wires.length + r.cols * 0.4 + (r.boards - 1) * 30 : Infinity);
   const masks = [0, 7, 2, 5];
   const plans: Opts[] = [];
-  if (nChips <= 4) for (const gap of [1, 2, 3]) for (const m of masks) plans.push({ boards: 1, split: nChips, gap, tries: 28, topFirst: mk(m) });
+  if (nChips <= 4) for (const gap of [1, 2, 3, 4, 5]) for (const m of masks) plans.push({ boards: 1, split: nChips, gap, tries: 28, topFirst: mk(m) });
   // 晶片少：上板放 NOT＋一顆 AND，板子較短；晶片多：上板只放 NOT，空出來當訊號的「匯流排」
   const nc = notChips(n, terms);
-  const splits = [...new Set(nChips >= 6 ? [nc, nc + 1] : [nc + 1, nc, Math.ceil(nChips / 2)])].filter((x) => x >= 1 && x < nChips && x <= 5 && nChips - x <= 5);
-  for (const sp of splits) for (const gap of sp === nc ? [4, 3] : [3, 4]) for (const m of masks) plans.push({ boards: 2, split: sp, gap, tries: 40, topFirst: mk(m) });
+  const splits = [...new Set(nChips >= 5 ? [nc, nc + 1] : [nc + 1, nc, Math.ceil(nChips / 2)])].filter((x) => x >= 1 && x < nChips && x <= 5 && nChips - x <= 5);
+  for (const sp of splits) for (const gap of sp === nc ? [5, 4, 3] : [3, 4, 5]) for (const m of masks) plans.push({ boards: 2, split: sp, gap, tries: 40, topFirst: mk(m) });
   for (const o of plans) {
     if (best && (o.boards > (best.ok ? best.boards : 2) || Date.now() - t0 > 500)) break;
     if (Date.now() - t0 > 5000) break;
@@ -120,8 +120,9 @@ export function attempt(n: number, terms: Lit[][], startId: number, o: Opts): Au
   while (!railOK(rc(cl))) cl++;
   const last = Math.max(cl + 1, col, col2);
   let cols = 30;
-  while (cols - 3 <= last) cols += 6;
-  const Rp = cols - 3, Rm = cols - 2, NC = Rp;
+  while (cols - 2 <= last) cols += 6;
+  // 照 Tinkercad：最後兩欄用來連上下電源軌（倒數第 2 欄黑線接 −、最後一欄紅線接 +）
+  const Rp = cols - 1, Rm = cols - 2, NC = Rm;
   if (!isRail(Rp, cols) || !isRail(Rm, cols) || !isRail(rc(cl), cols)) return { ok: false, error: '板子配置失敗' };
 
   // ---- 每個網路的腳 ----

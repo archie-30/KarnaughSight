@@ -168,7 +168,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     let one = `<rect class="bb-board" x="${L - 6}" y="5" width="${Rr - L + 12}" height="269"/>`;
     one += `<rect class="bb-groove" x="${L - 6}" y="131" width="${Rr - L + 12}" height="18"/>`;
     // 電源軌：每排 25 孔（5 孔一組），外側是 −（黑線）、內側是 ＋（紅線）；上下兩組各自獨立
-    const rx0 = BX - 8, rx1 = BX + (COLS - 2) * P + 8;
+    const rx0 = BX - 8, rx1 = BX + (COLS - 1) * P + 8;
     for (const [y, c] of [[14, 'k'], [42, 'r'], [238, 'k'], [266, 'r']] as const) one += `<rect class="bb-line ${c}" x="${rx0}" y="${y - 0.6}" width="${rx1 - rx0}" height="1.2"/>`;
     for (const [t, y, c] of [['−', 21, 'k'], ['+', 35, 'r'], ['−', 245, 'k'], ['+', 259, 'r']] as const)
       for (const x of [L + 4, Rr - 4]) one += `<text class="bb-sign ${c}" x="${x}" y="${y + 3}" text-anchor="middle">${t}</text>`;
@@ -336,7 +336,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   function wireInner(w: BWire, sl: boolean, a = endPos(w.a), c = endPos(w.b)): string {
     const d = wireD(w, a, c);
     let s = `${sl ? `<path class="bb-halo${w.thick ? ' thick' : ''}" d="${d}"/>` : ''}<path class="bb-whit" d="${d}"/><path class="bb-wire${w.thick ? ' thick' : ''}${freshWire === w.id ? ' bb-draw' : ''}" pathLength="1" d="${d}" style="stroke:${w.color}"/>`;
-    if (!w.thick && !sl) for (const q of [a, c]) s += `<rect class="bb-wend" x="${q.x - 2.2}" y="${q.y - 2.2}" width="4.4" height="4.4" rx="1" style="fill:${w.color}"/>`;
+    if (!w.thick && !sl) for (const q of [a, c]) s += `<circle class="bb-wend" cx="${q.x}" cy="${q.y}" r="1.9" style="fill:${w.color}"/>`;
     if (sl) {
       (w.pts ?? []).forEach((q, i) => { s += `<circle class="bb-hd" data-hd="${i}" cx="${q.x}" cy="${q.y}" r="3" style="fill:${w.color}"/>`; });
       s += `<circle class="bb-hd" data-hd="a" cx="${a.x}" cy="${a.y}" r="3.4" style="fill:${w.color}"/><circle class="bb-hd" data-hd="b" cx="${c.x}" cy="${c.y}" r="3.4" style="fill:${w.color}"/>`;
@@ -614,7 +614,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     const x0 = -3000, x1 = 3000, y0 = -3000, y1 = 3000;
     gGuide.insertAdjacentHTML('beforeend', `${h ? `<path class="bb-align" d="M${x0} ${q.y}H${x1}"/>` : ''}${v ? `<path class="bb-align" d="M${q.x} ${y0}V${y1}"/>` : ''}${seg}`);
     const t = h && v ? '水平・垂直' : h ? '水平' : v ? '垂直' : '';
-    if (t) { tipShow(t, q); tip.classList.add('ok'); } else tip.classList.remove('ok');
+    // 只用藍色貫穿線表示對齊，不再顯示「水平／垂直」文字
+    tip.classList.remove('ok');
     return !!t;
   }
   /** 同一排 5 孔，或整條電源軌 25 孔 */
@@ -1121,8 +1122,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     W({ p: psu.id, n: 0 }, rail(3, 1), RED, { thick: true, pts: [{ x: pp.x, y: holePos(railHole(3, 0)).y }] });
     W({ p: psu.id, n: 1 }, rail(2, 1), BLK, { thick: true, pts: [{ x: pm.x, y: holePos(railHole(2, 0)).y }] });
     // 下方電源軌 → 上方電源軌（電源軌上下各自獨立）
-    W(rail(3, 28), rail(1, 28), RED);
     W(rail(2, 29), rail(0, 29), BLK);
+    W(rail(3, 30), rail(1, 30), RED);
     // IC 電源：VCC（第 14 腳，j 列）接＋，GND（第 7 腳，a 列）接 −
     for (const c of [5, 13, 21]) W(rail(1, c), top(c, 'j'), RED);
     for (const c of [11, 19, 27]) W(bot(c, 'a'), rail(2, c), BLK);
