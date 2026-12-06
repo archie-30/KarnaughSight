@@ -624,13 +624,19 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     return null;
   }
   /** 游標在零件上時以零件為優先：零件蓋住的孔不算 */
-  const pickHit = (hit: Hit | null, t: Element, body = false): Hit | null => {
+  const pickHit = (hit: Hit | null, t: Element, body = false, w?: Pt): Hit | null => {
     if (!hit) return null;
     const pt = t.closest<SVGElement>('[data-part]');
     if (!pt) return hit;
     if (!('p' in hit.end)) return null;
-    // 游標在零件本體上、而那根腳已經插在孔裡 → 當作點零件（要接這根腳就點同一排的其他孔）
-    if (body && hit.end.p === +pt.dataset.part! && hit.hole) return null;
+    if (!body) return hit;
+    const pid = +pt.dataset.part!;
+    // 游標在某個零件上：後面別的零件的腳一律不算（上面的零件優先，才拖得動）
+    if (hit.end.p !== pid) return null;
+    // 自己的腳已經插在孔裡 → 當作點零件（要接這根腳就點同一排的其他孔）
+    if (hit.hole) return null;
+    // 沒插在板上的腳：要很靠近腳尖才算接線，其餘都當作拖零件
+    if (w && Math.hypot(hit.q.x - w.x, hit.q.y - w.y) > 4) return null;
     return hit;
   };
   /** 調整線時標出是否水平／垂直：對齊的方向畫一條藍色貫穿線，並在旁邊寫「水平」「垂直」 */
@@ -785,7 +791,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       return;
     }
     const wrEl = t.closest<SVGElement>('[data-wire]');
-    const hit = running ? null : pickHit(hitAt(w), t, true);
+    const hit = running ? null : pickHit(hitAt(w), t, true, w);
     if (hit && (!wrEl || hit.end && 'p' in hit.end)) { startWire(hit, e); return; }
     if (wrEl) {
       const id = +wrEl.dataset.wire!;
@@ -932,7 +938,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       tipHide();
       return;
     }
-    const hit = running ? null : pickHit(hitAt(w), t, true);
+    const hit = running ? null : pickHit(hitAt(w), t, true, w);
     if (t.closest('[data-wire]') && !(hit && 'p' in hit.end)) { gHov.innerHTML = ''; tipHide(); canvas.classList.remove('hot'); return; }
     canvas.classList.toggle('hot', !!hit);
     showHit(hit);
