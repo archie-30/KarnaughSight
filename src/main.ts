@@ -8,6 +8,8 @@ import { renderProcess } from './ui/processView';
 import { initBreadboard } from './ui/breadboardView';
 import { download, exportPng } from './ui/exportImage';
 import { rollText } from './ui/rollText';
+import { openAi } from './ai/aiPanel';
+import { circuitPrompt, simplifyPrompt } from './ai/prompts';
 import { layoutFor } from './logic/kmap';
 import { applyLayout, DUR_SMOOTH, EASE_SMOOTH, initDrag, loadLayout, reduced } from './ui/dragLayout';
 
@@ -35,6 +37,8 @@ const ICON_INFO = '<svg viewBox="0 0 16 16" width="16" height="16" fill="current
 const ICON_UNDO = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6.3 2.8 2.1 7l4.2 4.2.9-.9L4.9 8H10a2.6 2.6 0 0 1 0 5.2H7v1.3h3A3.9 3.9 0 0 0 10 6.7H4.9l2.3-2.3z"/></svg>';
 const ICON_REDO = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="m9.7 2.8 4.2 4.2-4.2 4.2-.9-.9L11.1 8H6a2.6 2.6 0 0 0 0 5.2h3v1.3H6A3.9 3.9 0 0 1 6 6.7h5.1L8.8 4.4z"/></svg>';
 const ICON_MORE = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>';
+
+const ICON_AI = '<svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M7.2 1.5h1.6l.6 2.6a4 4 0 0 0 2.5 2.5l2.6.6v1.6l-2.6.6a4 4 0 0 0-2.5 2.5l-.6 2.6H7.2l-.6-2.6a4 4 0 0 0-2.5-2.5L1.5 8.8V7.2l2.6-.6a4 4 0 0 0 2.5-2.5z"/></svg>';
 
 const H = (t: string) => `<h2><span class="grip" role="button" tabindex="0" title="按住拖動調整位置（或用方向鍵）" aria-label="拖動「${t}」區塊調整位置"></span>${t}</h2>`;
 
@@ -356,7 +360,7 @@ function renderAll(focus?: { sel: string; m: string }) {
     $('#p-res').innerHTML = `
       <div class="card-head">${H('化簡結果')}
         <div class="actions">${basis}
-          <button class="btn" disabled title="之後會接本地 AI（Ollama）">AI 解說</button>
+          <button class="btn ai-btn" id="ai-simp" ${isConst !== null ? 'disabled title="F 是常數，沒有需要解說的化簡"' : 'title="用你電腦上的本地 AI（Ollama）白話解釋化簡結果"'}>${ICON_AI}<span>AI 解說</span></button>
         </div>
       </div>
       <div class="result" aria-live="polite"><span class="fx">F =</span> <span class="expr${resChanged ? ' flash' : ''}">${simplifiedHtml}</span></div>
@@ -374,7 +378,7 @@ function renderAll(focus?: { sel: string; m: string }) {
     lastSig = sig;
     const draw = () => {
       $('#p-circ').innerHTML = `
-        <div class="card-head">${H('邏輯閘電路')}<div class="actions">${basis}<button class="btn" id="to-board" ${isConst !== null ? 'disabled title="F 是常數，不需要接電路"' : 'title="用 74HC 晶片在麵包板上自動擺好、接好線"'}>${ICON_BOARD}<span>放到麵包板</span></button><button class="icon-btn" id="gate-help" aria-haspopup="dialog" title="邏輯閘圖示說明" aria-label="邏輯閘圖示說明">${ICON_INFO}</button></div></div>
+        <div class="card-head">${H('邏輯閘電路')}<div class="actions">${basis}<button class="btn" id="to-board" ${isConst !== null ? 'disabled title="F 是常數，不需要接電路"' : 'title="用 74HC 晶片在麵包板上自動擺好、接好線"'}>${ICON_BOARD}<span>放到麵包板</span></button><button class="btn ai-btn" id="ai-circ" ${isConst !== null ? 'disabled title="F 是常數，不需要電路"' : 'title="用本地 AI 解釋電路為什麼這樣接"'}>${ICON_AI}<span>AI 解說</span></button><button class="icon-btn" id="gate-help" aria-haspopup="dialog" title="邏輯閘圖示說明" aria-label="邏輯閘圖示說明">${ICON_INFO}</button></div></div>
         <div class="circuit-wrap ${play ? 'play' : ''}">${renderCircuit(res.cover, vars, isConst)}</div>`;
     };
     if (lastN) batch(['#p-circ'], draw); else draw();
@@ -452,6 +456,16 @@ function bind() {
     if (k === '(') put(`${v.slice(0, a)}(${v.slice(a, z)})${v.slice(z)}`, a + 1, z + 1);
     else if (k === ')' && a === z && v[a] === ')') { e.preventDefault(); el.setSelectionRange(a + 1, a + 1); }
     else if (k === 'Backspace' && a === z && a > 0 && v[a - 1] === '(' && v[a] === ')') put(v.slice(0, a - 1) + v.slice(a + 1), a - 1);
+  });
+  // AI 解說：只把程式算好的結果交給本地 AI
+  document.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('#ai-simp, #ai-circ');
+    if (!b || b.disabled || !state.vars.length) return;
+    const { vars, values } = state;
+    const res = minimize(values, vars.length);
+    const expr = coverToString(res.cover, vars, values);
+    if (b.id === 'ai-simp') openAi('AI 解說：化簡結果', (d) => simplifyPrompt(vars, values, expr, d));
+    else openAi('AI 解說：邏輯閘電路', (d) => circuitPrompt(vars, res.cover, expr, d));
   });
   for (const id of ['#p-expr', '#p-res']) $(id).addEventListener('click', (e) => { if ((e.target as Element).closest('.proc-open')) openProc(); });
   function openProc() {

@@ -6,6 +6,8 @@ import { coverToString, minimize } from '../logic/qm';
 import { autoBuild, type AutoResult, type Lit } from '../logic/autoWire';
 import { exportPng } from './exportImage';
 import { renderKmap } from './kmapView';
+import { openAi } from '../ai/aiPanel';
+import { boardPrompt } from '../ai/prompts';
 import { cellMinterm, layoutFor } from '../logic/kmap';
 
 export interface BbHooks {
@@ -1191,7 +1193,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
           ? `<p class="ws-cmp bad">和主畫面的函數有 ${diffMs.length} 列不同（下表紅色列）</p><button class="btn" id="bb-mark">在卡諾圖上標出</button>`
           : `<p class="ws-cmp ok">和主畫面的函數完全相同（任意項不計）</p>`;
       } else cmp = `<p class="ws-cmp muted">主畫面是 ${mn.vars.length} 個變數，你的電路用了 ${k} 個，無法直接比較</p>`;
-      extra = `<h3 class="bb-oh">最簡布林式</h3><div class="result small"><span class="fx">${d.leds[0].label} =</span> <span class="expr">${exprHtml(perLed[0].expr)}</span></div>${cmp}<button class="btn" id="bb-send">把最簡式送到主畫面</button>`;
+      extra = `<div class="bb-oh-row"><h3 class="bb-oh">最簡布林式</h3><button class="btn ai-btn" id="bb-ai" title="用本地 AI（Ollama）解釋這個電路${diffMs && diffMs.length ? '和可能接錯的地方' : ''}">AI 解說</button></div><div class="result small"><span class="fx">${d.leds[0].label} =</span> <span class="expr">${exprHtml(perLed[0].expr)}</span></div>${cmp}<button class="btn" id="bb-send">把最簡式送到主畫面</button>`;
     } else {
       extra = `<h3 class="bb-oh">最簡布林式</h3>${perLed.map((x) => `<div class="result small"><span class="fx">${x.l.label} =</span> <span class="expr">${exprHtml(x.expr)}</span></div>`).join('')}`;
     }
@@ -1211,6 +1213,22 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
         ${d.rows.map((r, m) => `<tr class="${r[0] === 1 ? 'one' : ''}${badRows.has(m) ? ' bad' : ''}" style="--k:${m}">${vars.map((_, i) => `<td>${(m >> (k - 1 - i)) & 1}</td>`).join('')}${r.map((v) => `<td class="f">${v}</td>`).join('')}${cmpCol ? `<td class="exp">${expOf(m)}</td>` : ''}</tr>`).join('')}
       </tbody></table></div>`;
     box.querySelector('#bb-mark')?.addEventListener('click', () => hooks.markDiff?.(diffMs ?? []));
+    box.querySelector('#bb-ai')?.addEventListener('click', () => {
+      const d2 = derive(b);
+      if (!d2.ok || d2.leds.length !== 1) return;
+      const k2 = d2.switches.length, vs = d2.switches.map((x) => x.label!);
+      const vals = d2.rows.map((r) => r[0] as number);
+      const m2 = hooks.getMain();
+      const same = m2.vars.length === k2 && k2 > 0;
+      openAi('AI 解說：麵包板電路', (det) => boardPrompt({
+        chips: b.parts.filter((p) => isIC(p.type)).sort((x, y) => x.y - y.y || x.x - y.x).map((p) => `74HC${p.type.slice(2)}`),
+        inputs: vs, outputs: d2.leds.map((l) => l.label ?? 'F'),
+        expr: coverToString(minimize(vals, k2).cover, vs, vals),
+        rows: vals.map((f, m) => ({ m, f, want: same ? m2.values[m] : null })),
+        mainExpr: same ? coverToString(minimize(m2.values, k2).cover, m2.vars, m2.values) : null,
+        burnt: d2.burnt,
+      }, det));
+    });
     box.querySelector('#bb-test')?.addEventListener('click', () => (testing ? stopTest('已停止測試') : runTest()));
     box.querySelector('#bb-tclear')?.addEventListener('click', () => {
       if (testing) stopTest('');
