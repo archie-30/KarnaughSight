@@ -288,8 +288,8 @@ function renderAll(focus?: { sel: string; m: string }) {
     try { typed = countLiterals(parse(state.expr)); } catch { /* 已由錯誤提示處理 */ }
     const best = isConst !== null ? 0 : res.cover.reduce((s, p) => s + literalCount(p, n), 0);
     simp.innerHTML = typed > best
-      ? `<span>可再化簡：<b class="mono">${esc(text)}</b>（字面量 ${typed} → ${best}）</span><button id="use-simp" class="btn subtle">改用最簡式</button><button class="proc-open" aria-haspopup="dialog">查看化簡過程</button>`
-      : `<span class="ok-t">已是最簡</span><button class="proc-open" aria-haspopup="dialog">查看化簡過程</button>`;
+      ? `<span>可再化簡：<b class="mono">${esc(text)}</b>（字面量 ${typed} → ${best}）</span><button id="use-simp" class="btn subtle">改用最簡式</button><button class="btn subtle proc-open" aria-haspopup="dialog">查看化簡過程</button>`
+      : `<span class="ok-t">已是最簡</span><button class="btn subtle proc-open" aria-haspopup="dialog">查看化簡過程</button>`;
   } else simp.innerHTML = '';
   const simplifiedHtml = isConst !== null
     ? String(isConst)
@@ -361,7 +361,7 @@ function renderAll(focus?: { sel: string; m: string }) {
       </div>
       <div class="result" aria-live="polite"><span class="fx">F =</span> <span class="expr${resChanged ? ' flash' : ''}">${simplifiedHtml}</span></div>
       <div class="proc">
-        <button class="proc-open" aria-haspopup="dialog">查看化簡過程</button>
+        <button class="btn subtle proc-open" aria-haspopup="dialog">查看化簡過程</button>
       </div>`;
     procHtml = renderProcess(vars, values, `<span class="expr">${simplifiedHtml}</span>`);
   };

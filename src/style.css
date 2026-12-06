@@ -333,9 +333,7 @@ body.is-dragging .col { min-height: 120px; }
 .simp:empty { display: none; }
 .simp .mono { font-family: var(--mono); color: var(--accent); }
 .simp .ok-t { color: var(--ok); }
-.proc-open { border: 0; padding: 0; background: none; font: 600 13px var(--font); color: var(--accent); cursor: pointer; transition: opacity var(--t-fast) var(--out); }
-.proc-open:hover { text-decoration: underline; }
-.proc-open:active { opacity: .6; }
+/* 「查看化簡過程」與「改用最簡式」同一種按鈕（.btn.subtle） */
 /* 上一步／下一步、切換大小的二次確認 */
 #undo, #redo { width: 32px; height: 32px; }
 #undo:disabled, #redo:disabled { opacity: 0.35; cursor: default; pointer-events: none; }
