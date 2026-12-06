@@ -3,7 +3,8 @@
  * - 每個「AI 解說」按鈕對應一段對話；同一個欄位、同一題再按，直接打開原本的對話，不重問。
  * - 可以追問；AI 回覆中不能送出新問題（可按停止）。
  * - 每次回覆後給 3 個建議問題。
- * - 啟動中（B1 走線上電）與生成中（G2 邏輯分析儀波形）在對話區播大動畫；生成完動畫先退場，文字才逐行淡入。
+ * - 啟動中在對話區播大動畫（B1 走線上電）；第一個字到了動畫退場，回覆邊生成邊顯示，底部有跟著輸出節奏推進的資料匯流排。
+ * - 生成中可以先在輸入框打字，回覆完才能送出。
  * 對話只存在記憶體，重新整理就清空（不寫 localStorage）。
  */
 import { chat, detect, FAST, isLoaded, pickModels, splitSuggest, toHtml, type ChatMsg, type Detect } from './ollama';
@@ -18,7 +19,7 @@ interface Conv { key: string; title: string; intro: string; build: () => ChatMsg
 
 const convs = new Map<string, Conv>();
 let cur: Conv | null = null;
-let gen: { conv: Conv; ac: AbortController; phase: 'boot' | 'gen'; t0: number; wait: 'warm' | 'load'; chars: number } | null = null;
+let gen: { conv: Conv; ac: AbortController; phase: 'boot' | 'gen'; t0: number; wait: 'warm' | 'load'; chars: number; shown: boolean } | null = null;
 let found: Detect | null = null;
 let model = FAST;
 let tick = 0;
@@ -117,7 +118,7 @@ function ask(c: Conv, text: string) {
 async function run(c: Conv) {
   const ac = new AbortController();
   const t0 = performance.now();
-  gen = { conv: c, ac, phase: 'boot', t0, wait: 'warm', chars: 0 };
+  gen = { conv: c, ac, phase: 'boot', t0, wait: 'warm', chars: 0, shown: false };
   const me = gen;
   const reply: Shown = { role: 'assistant', text: '' };
   c.shown.push(reply);
@@ -126,20 +127,25 @@ async function run(c: Conv) {
   // 模型還沒載入（第一次用、或閒置被卸載）→ 啟動要 10–30 秒
   const loaded = await isLoaded(model);
   if (loaded === false) me.wait = 'load';
+  let raf = 0;
+  const paint = () => { raf = 0; if (cur === c) render(true); };
   try {
     await chat(model, c.msgs, (d) => {
-      if (me.phase === 'boot') { me.phase = 'gen'; paintState(); }
       reply.text += d;
       me.chars = splitSuggest(reply.text).body.replace(/\s/g, '').length;
+      pushBits(d);
+      if (me.phase === 'boot') { me.phase = 'gen'; startBus(); void showReply(me); return; }
+      if (!raf) raf = requestAnimationFrame(paint);
     }, ac.signal);
   } catch (e) {
     if (!ac.signal.aborted) {
       const msg = (e as Error).message || '';
-      if (/fetch|network|load failed/i.test(msg)) { c.shown = c.shown.filter((s) => s !== reply); finish(); showHelp('offline'); return; }
+      if (/fetch|network|load failed/i.test(msg)) { c.shown = c.shown.filter((s) => s !== reply); cancelAnimationFrame(raf); finish(); showHelp('offline'); return; }
       reply.err = true;
       reply.text = `產生失敗：${msg}${/not found/i.test(msg) ? `\n這個模型還沒下載，可在 PowerShell 執行 \`ollama pull ${model}\`。` : ''}`;
     }
   }
+  cancelAnimationFrame(raf);
   if (!reply.err) {
     const { body, qs } = splitSuggest(reply.text);
     reply.text = body + (ac.signal.aborted ? (body ? '\n\n（已停止）' : '（已停止）') : '');
@@ -147,15 +153,28 @@ async function run(c: Conv) {
     c.msgs.push({ role: 'assistant', content: body });
     c.suggest = (qs.length >= 2 ? qs : c.fallback).slice(0, 3);
   }
-  // 動畫先退場，退到一半（重疊 60ms）文字才逐行淡入
-  reveal = reply;
-  if (cur === c) await leaveStage();
+  // 還沒出字就結束（停止／出錯）：載入動畫照樣先退場，結果再淡入
+  if (!me.shown) { reveal = reply; if (cur === c) await leaveStage(); }
+  while (showing) await sleep(30);
   finish();
+}
+
+/** 第一個字到了：載入動畫等到停頓點退場，回覆框接著出現，之後邊生成邊顯示 */
+let showing = false;
+async function showReply(me: NonNullable<typeof gen>) {
+  showing = true;
+  const c = me.conv;
+  if (cur === c) await leaveStage();
+  me.shown = true;
+  showing = false;
+  if (gen !== me) return;
+  if (cur === c) { revealNext = true; render(); }
 }
 
 function finish() {
   stopTick();
   gen = null;
+  stopBus();
   render();
   reveal = null;
   // 生成時切到了另一個還沒開始的對話 → 現在輪到它
@@ -163,10 +182,11 @@ function finish() {
   if (el?.classList.contains('in')) q<HTMLTextAreaElement>('#ai-in').focus({ preventScroll: true });
 }
 
-/* ───────── 對話區的大動畫 ─────────
- * 載入中 B1：走線上電（訊號沿走線依序進晶片，腳一根根亮，核心通電，停頓後淡出；沒有任何旋轉）。
- * 生成中 G2：邏輯分析儀波形 A／B／Y（Y = A⊕B，A B 依格雷碼 00→01→11→10），3.2s 等速捲動。
- * 進場 250ms 減速、退場 160ms 加速；生成完先等循環到停頓點（最多 600ms）再退場，然後文字逐行淡入。 */
+/* ───────── 動畫 ─────────
+ * 載入中 B1：對話區的大動畫「走線上電」（訊號沿走線依序進晶片，腳一根根亮，核心通電，停頓後淡出；沒有任何旋轉）。
+ * 生成中：文字邊生成邊顯示；回覆框底部是一條「資料匯流排」——每收到一段文字，就把它的位元從右邊推進一格，
+ *   節奏跟著模型實際的輸出速度走（模型停頓它就停），旁邊是秒數與字數。
+ * 進場 250ms 減速、退場 160ms 加速；載入動畫等到循環停頓點（最多 600ms）才退場，回覆框再逐行淡入。 */
 const EASE_IN = 'cubic-bezier(0.1, 0.9, 0.2, 1)'; // 進場／減速
 const EASE_OUT = 'cubic-bezier(0.9, 0.1, 1, 0.2)'; // 退場／加速
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -205,21 +225,6 @@ function powerUp(svg: Element) {
   outs.forEach((o, i) => run(o, 2250 + i * 60, 220, { strokeDashoffset: 100 }, { strokeDashoffset: 0 }));
 }
 
-function wave(bits: number[], top: number, delay = 0): string {
-  const lv = (b: number) => (b ? top : top + 16);
-  let d = `M-360 ${lv(bits[bits.length - 1])}`;
-  for (let i = -8; i < 17; i++) d += `H${i * 40 + delay}V${lv(bits[((i % 8) + 8) % 8])}`;
-  return `${d}H700`;
-}
-const G2 = (() => {
-  const A = [0, 0, 1, 1, 0, 0, 1, 1], B = [0, 1, 1, 0, 0, 1, 1, 0], Y = A.map((a, i) => a ^ B[i]);
-  let grid = '';
-  for (let x = -320; x <= 640; x += 40) grid += `M${x} 4V112`;
-  return `<svg class="g2" viewBox="0 0 342 116" aria-hidden="true"><defs><linearGradient id="ai-g2f"><stop offset="0" stop-color="#000"/><stop offset=".13" stop-color="#fff"/><stop offset=".87" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="ai-g2m"><rect x="22" y="0" width="320" height="116" fill="url(#ai-g2f)"/></mask></defs>
-    <g class="lb"><text x="4" y="32">A</text><text x="4" y="68">B</text><text x="4" y="104">Y</text></g>
-    <g mask="url(#ai-g2m)"><g transform="translate(22 0)"><g class="scr"><path class="grid" d="${grid}"/><path class="w" d="${wave(A, 14)}"/><path class="w" d="${wave(B, 50)}"/><path class="w y" d="${wave(Y, 86, 6)}"/></g></g></g></svg>`;
-})();
-
 const BOOT_TXT: Record<string, string[]> = {
   find: ['正在找你電腦上的 Ollama'],
   load: ['讀取模型檔', '載入至記憶體', '預熱模型'],
@@ -227,10 +232,9 @@ const BOOT_TXT: Record<string, string[]> = {
 };
 
 let stage: HTMLElement | null = null;
-let stagePh: '' | 'boot' | 'gen' = '';
-let swapping = false;
 let leaving = false;
 let reveal: Shown | null = null;
+let revealNext = false;
 let phIdx = -1;
 let bootConv: Conv | null = null;
 let bootT0 = 0;
@@ -238,11 +242,10 @@ let bootT0 = 0;
 function startTick() { window.clearInterval(tick); tick = window.setInterval(paintState, 200); }
 function stopTick() { window.clearInterval(tick); }
 
-/** 現在對話區該播哪一個動畫 */
-function wantPhase(): '' | 'boot' | 'gen' {
-  if (gen && gen.conv === cur) return gen.phase;
-  if (booting && bootConv === cur) return 'boot';
-  return '';
+/** 現在對話區要不要播載入動畫 */
+function wantBoot(): boolean {
+  if (gen && gen.conv === cur) return !gen.shown && gen.phase === 'boot';
+  return booting && bootConv === cur;
 }
 
 /** 到循環的停頓點還要多久（超過 600ms 就不等） */
@@ -250,103 +253,101 @@ function untilPause(): number {
   if (!stage || reduced()) return 0;
   const a = stage.querySelector('.ai-art')!.getAnimations({ subtree: true })[0];
   const t = Number(a?.currentTime ?? 0);
-  const step = stagePh === 'gen' ? 400 : T; // 波形每 40px 一格（0.4s）、上電一圈 3.6s 的結尾是停頓
-  const w = step - (t % step);
+  const w = T - (t % T); // 上電一圈 3.6s 的結尾是停頓
   return w <= 600 ? w : 0;
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const enter = (n: Element) => n.animate(reduced() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 250, easing: EASE_IN, fill: 'backwards' });
 const exit = (n: Element) => n.animate(reduced() ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], { duration: 160, easing: EASE_OUT, fill: 'forwards' });
 
-function dropStage() { stage?.remove(); stage = null; stagePh = ''; phIdx = -1; }
+function dropStage() { stage?.remove(); stage = null; phIdx = -1; }
 
-/** 依目前狀態放上／換掉／拿掉動畫（退場中不動它） */
+/** 依目前狀態放上／拿掉載入動畫（退場中不動它） */
 function syncStage() {
-  if (!el || leaving || swapping) return;
-  const ph = wantPhase();
+  if (!el || leaving) return;
   const log = q<HTMLElement>('#ai-log');
-  if (!ph) { dropStage(); return; }
-  if (!stage || !stage.isConnected) {
-    stage = document.createElement('div');
-    stage.className = 'ai-wait';
-    stage.setAttribute('role', 'status');
-    stage.dataset.t0 = String(booting && bootConv === cur ? bootT0 : gen?.t0 ?? performance.now());
-    stage.innerHTML = `<div class="ai-art"></div><div class="ai-cap"><span class="ai-ph"></span><small class="ai-sub"></small></div>`;
-    log.appendChild(stage);
-    stagePh = ph;
-    setArt(ph);
-    enter(stage);
-    log.scrollTop = log.scrollHeight;
-  } else if (stagePh !== ph) {
-    // 載入 → 生成：等到停頓點，舊圖退場，新圖進場（同一個框，高度不變）
-    swapping = true;
-    const art = stage.querySelector('.ai-art')!;
-    void (async () => {
-      await sleep(untilPause());
-      await exit(art).finished.catch(() => {});
-      if (stage) { stagePh = wantPhase() || ph; setArt(stagePh); enter(art); }
-      swapping = false;
-      paintState();
-    })();
-  }
-}
-function setArt(ph: 'boot' | 'gen' | '') {
-  const art = stage!.querySelector<HTMLElement>('.ai-art')!;
-  art.getAnimations().forEach((a) => a.cancel());
-  art.className = `ai-art ${ph}`;
-  art.innerHTML = ph === 'gen' ? G2 : B1;
-  if (ph !== 'gen') powerUp(art.firstElementChild!);
+  if (!wantBoot()) { if (!(gen && gen.conv === cur && !gen.shown)) dropStage(); return; }
+  if (stage && stage.isConnected) return;
+  stage = document.createElement('div');
+  stage.className = 'ai-wait';
+  stage.setAttribute('role', 'status');
+  stage.dataset.t0 = String(booting && bootConv === cur ? bootT0 : gen?.t0 ?? performance.now());
+  stage.innerHTML = `<div class="ai-art">${B1}</div><div class="ai-cap"><span class="ai-ph"></span><small class="ai-sub"></small></div>`;
+  log.appendChild(stage);
+  powerUp(stage.querySelector('.b1')!);
   phIdx = -1;
+  enter(stage);
+  log.scrollTop = log.scrollHeight;
 }
 
-/** 動畫退場（生成完）：等停頓點 → 160ms 加速淡出；100ms 後就讓文字開始進場（重疊 60ms） */
+/** 載入動畫退場：等停頓點 → 160ms 加速淡出；100ms 後就讓文字開始進場（重疊 60ms） */
 async function leaveStage() {
   if (!stage || !stage.isConnected) return;
-  while (swapping) await sleep(30);
   leaving = true;
   await sleep(untilPause());
   const s = stage;
-  const log = q<HTMLElement>('#ai-log');
-  // 退場時浮在原位，讓下面的文字直接接上，不跳版面
+  // 退場時浮在原位，讓下面的回覆直接接上，不跳版面
   s.style.top = `${s.offsetTop}px`;
   s.style.left = `${s.offsetLeft}px`;
   s.style.width = `${s.offsetWidth}px`;
   s.classList.add('out');
-  const a = exit(s);
-  void log.offsetWidth;
-  a.finished.then(() => { s.remove(); }, () => s.remove());
-  stage = null; stagePh = '';
+  exit(s).finished.then(() => s.remove(), () => s.remove());
+  stage = null;
   await sleep(reduced() ? 0 : 100);
   leaving = false;
+}
+
+/* 輸出速率條：每 120ms 推進一格，高度 = 這段時間收到的字數（模型停頓時只剩一個小點），舊的往左淡出 */
+const BUS = 26;
+let bus: number[] = [];
+let got = 0;
+let busTimer = 0;
+function pushBits(d: string) { got += d.replace(/\s/g, '').length; }
+function startBus() { window.clearInterval(busTimer); bus = Array(BUS).fill(0); got = 0; busTimer = window.setInterval(stepBus, 120); }
+function stopBus() { window.clearInterval(busTimer); }
+const barH = (v: number | undefined) => (v === undefined ? 0 : v <= 0 ? 2 : Math.min(12, 3 + v * 1.6));
+function busHtml() {
+  const cells = Array.from({ length: BUS }, (_, i) => `<i style="height:${barH(bus[i - (BUS - bus.length)])}px"></i>`).join('');
+  return `<span class="ai-bus" aria-hidden="true"><span class="ai-bus-row">${cells}</span></span><span class="ai-bus-t"></span>`;
+}
+function stepBus() {
+  bus.push(got);
+  got = 0;
+  if (bus.length > BUS) bus.shift();
+  const row = el?.querySelector<HTMLElement>('.ai-msg.live .ai-bus-row');
+  if (!row) return;
+  const cells = row.children as HTMLCollectionOf<HTMLElement>;
+  for (let i = 0; i < BUS; i++) cells[i].style.height = `${barH(bus[i - (BUS - bus.length)])}px`;
+  if (reduced()) return;
+  // 整排往左滑一格（等速，跟下一格無縫接上），最新一格從底部長出來
+  row.animate([{ transform: 'translateX(5px)' }, { transform: 'none' }], { duration: 120, easing: 'linear' });
+  cells[BUS - 1].animate([{ transform: 'scaleY(0)' }, { transform: 'none' }], { duration: 160, easing: EASE_IN });
 }
 
 function paintState() {
   if (!el) return;
   syncStage();
+  // 生成中：回覆框底部的秒數與字數
+  const bt = el.querySelector<HTMLElement>('.ai-msg.live .ai-bus-t');
+  if (bt && gen) bt.innerHTML = `正在寫… ${((performance.now() - gen.t0) / 1000).toFixed(1)} 秒 · <b>${gen.chars}</b> 字`;
   if (!stage || leaving) return;
   const t0 = Number(stage.dataset.t0);
   const secs = ((performance.now() - t0) / 1000).toFixed(1);
   const ph = stage.querySelector<HTMLElement>('.ai-ph')!;
   const sub = stage.querySelector<HTMLElement>('.ai-sub')!;
-  let list: string[];
-  let meta: string;
-  if (stagePh === 'gen' && gen) { list = ['正在寫解說']; meta = `${secs} 秒 · 已寫 <b>${gen.chars}</b> 字`; }
-  else {
-    const w = gen && gen.conv === cur ? gen.wait : 'find';
-    list = BOOT_TXT[w];
-    meta = `${w === 'load' ? '首次啟動約 10–30 秒 · ' : ''}<b>${secs}</b> 秒`;
-  }
-  sub.innerHTML = meta;
+  const w = gen && gen.conv === cur ? gen.wait : 'find';
+  const list = BOOT_TXT[w];
+  sub.innerHTML = `${w === 'load' ? '首次啟動約 10–30 秒 · ' : ''}<b>${secs}</b> 秒`;
   // 狀態文字每 2.5 秒換一句，300ms 淡出淡入
   const i = Math.floor((performance.now() - t0) / 2500) % list.length;
-  const key = `${stagePh}:${list[i]}`;
+  const key = list[i];
   if (ph.dataset.k === key) return;
   const first = !ph.dataset.k || phIdx < 0;
   ph.dataset.k = key;
   phIdx = i;
-  if (first || reduced()) { ph.textContent = `${list[i]}…`; return; }
+  if (first || reduced()) { ph.textContent = `${key}…`; return; }
   ph.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: EASE_OUT }).finished.then(() => {
-    ph.textContent = `${list[i]}…`;
+    ph.textContent = `${key}…`;
     ph.animate([{ opacity: 0, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: EASE_IN });
   }, () => {});
 }
@@ -358,18 +359,19 @@ function setState(html: string) {
   s.innerHTML = `<span class="ai-st">${html}</span>`;
 }
 
+/** 生成中也可以先打字，只是要等回覆完才能送出 */
 function syncDock() {
   const busy = !!gen || booting;
   const inp = q<HTMLTextAreaElement>('#ai-in');
-  inp.disabled = busy || !found?.ok;
-  inp.placeholder = busy ? 'AI 回覆中，完成後才能提問…' : found?.ok ? '問 AI 關於這題的問題…' : '連上 Ollama 後才能提問';
+  inp.disabled = !found?.ok && !busy;
+  inp.placeholder = busy ? '可以先打字，AI 回覆完再送出…' : found?.ok ? '問 AI 關於這題的問題…' : '連上 Ollama 後才能提問';
   q<HTMLButtonElement>('#ai-send').hidden = busy;
   q<HTMLButtonElement>('#ai-send').disabled = busy || !inp.value.trim() || !found?.ok;
   q<HTMLButtonElement>('#ai-stop').hidden = !busy;
   q<HTMLButtonElement>('#ai-reset').disabled = busy || !cur?.shown.length;
 }
 
-/** 剛生成完的回覆：區塊（段落／清單項目）逐行減速淡入，每行差 50ms，最多錯開 6 行 */
+/** 回覆框出現：區塊（段落／清單項目）逐行減速淡入，每行差 50ms，最多錯開 6 行 */
 function revealLines(b: HTMLElement) {
   b.classList.add('seen');
   if (reduced()) { b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 }); return; }
@@ -377,32 +379,49 @@ function revealLines(b: HTMLElement) {
   const md = b.querySelector('.ai-md')!;
   const lines: Element[] = [];
   for (const n of md.children) { if (n.matches('ul, ol')) lines.push(...n.children); else lines.push(n); }
-  const meta = b.querySelector('.ai-meta');
+  const meta = b.querySelector('.ai-meta, .ai-foot-l');
   if (meta) lines.push(meta);
   lines.forEach((n, i) => n.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: Math.min(i, 5) * 50, easing: EASE_IN, fill: 'backwards' }));
 }
 
-/** 畫出目前對話；生成中的回覆不顯示文字（由動畫代替），生成完才整段淡入 */
+/** 串流中：還沒收尾的 ** 或 ` 先補上，不讓符號露出來 */
+const tidy = (t: string) => { let x = t.replace(/(^|\n)[-*#\d.\s]*$/, '$1'); if ((x.match(/\*\*/g) || []).length % 2) x += '**'; if ((x.match(/`/g) || []).length % 2) x += '`'; return x.replace(/\*\*\*\*$/, ''); };
+
+/** 畫出目前對話；streaming=true 時只更新正在生成的那一則（文字邊生成邊顯示） */
 function render(streaming = false) {
   if (!el || !cur) return;
-  if (streaming) return;
   const log = q<HTMLElement>('#ai-log');
   let box = log.querySelector<HTMLElement>('#ai-msgs');
-  if (!box) { log.innerHTML = '<div class="ai-msgs" id="ai-msgs"></div>'; box = log.querySelector<HTMLElement>('#ai-msgs')!; stage = null; stagePh = ''; }
+  if (!box) { log.innerHTML = '<div class="ai-msgs" id="ai-msgs"></div>'; box = log.querySelector<HTMLElement>('#ai-msgs')!; stage = null; }
+  const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
   const n = cur.shown.length;
-  const liveReply = gen && gen.conv === cur ? cur.shown[n - 1] : null;
-  const list = cur.shown.filter((s) => s !== liveReply);
+  const liveOn = !!gen && gen.conv === cur;
+  const live = liveOn ? cur.shown[n - 1] : null;
+  const hide = liveOn && !gen!.shown ? live : null; // 載入動畫還在：先不放回覆框
+  const list = cur.shown.filter((s) => s !== hide);
   const bubble = (s: Shown, i: number) => {
     if (s.role === 'user') return `<div class="ai-msg u${i === 0 ? ' first' : ''}">${esc(s.text)}</div>`;
-    return `<div class="ai-msg a${s.err ? ' err' : ''}"><div class="ai-md">${toHtml(s.text)}</div>${s.secs ? `<small class="ai-meta">${s.secs} 秒 · ${esc(model)}</small>` : ''}</div>`;
+    const isLive = s === live;
+    const body = isLive ? tidy(splitSuggest(s.text).body) : s.text;
+    const foot = isLive ? `<div class="ai-foot-l">${busHtml()}</div>` : s.secs ? `<div class="ai-foot-l"><small class="ai-meta">${s.secs} 秒 · ${esc(model)}</small></div>` : '';
+    return `<div class="ai-msg a${s.err ? ' err' : ''}${isLive ? ' live' : ''}"><div class="ai-md">${toHtml(body)}</div>${foot}</div>`;
   };
+  if (streaming) {
+    const md = box.querySelector<HTMLElement>('.ai-msg.live .ai-md');
+    if (md && live) md.innerHTML = toHtml(tidy(splitSuggest(live.text).body));
+    if (stick) log.scrollTop = log.scrollHeight;
+    return;
+  }
   const had = box.childElementCount;
+  const wasLive = box.querySelector('.ai-msg.live .ai-foot-l');
   box.innerHTML = list.map((s, i) => bubble(s, i)).join('');
-  // 只有新加的訊息播進場動畫
   [...box.children].forEach((c, i) => {
-    if (reveal && list[i] === reveal) revealLines(c as HTMLElement);
+    if ((reveal && list[i] === reveal) || (revealNext && list[i] === live)) revealLines(c as HTMLElement);
     else if (i < had) c.classList.add('seen');
   });
+  // 生成完：底部的匯流排換成「x 秒 · 模型」，同一個高度，淡入
+  if (wasLive && !live && !reveal) { const m = box.lastElementChild?.querySelector('.ai-meta'); m?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: EASE_IN }); }
+  revealNext = false;
   syncStage();
   log.scrollTop = log.scrollHeight;
   const sg = q<HTMLElement>('#ai-sugg');
