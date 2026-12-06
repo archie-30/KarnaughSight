@@ -289,11 +289,13 @@ body.is-dragging .col { min-height: 120px; }
 .step-main { min-width: 0; flex: 1; }
 .step-main h3 { margin: 2px 0 8px; font-size: 14px; font-weight: 700; }
 .step-main p { margin: 6px 0 0; }
-.eq { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 5px 10px; margin: 4px 0; background: var(--card-2); border-radius: 4px; font: 15px/1.6 var(--mono); }
-.eq small { font: 12px var(--font); color: var(--text-3); }
-.eq .fx { color: var(--text-3); margin-right: 4px; }
-.eq-sign, .plus-i { color: var(--text-3); white-space: pre; }
-.term-i { padding: 0 2px; }
+/* 式子緊湊排列：項與項之間不留空白（同主畫面 A'C+AB 寫法），說明文字靠右一點 */
+.eq { display: block; padding: 4px 10px; margin: 3px 0; background: var(--card-2); border-radius: 4px; font: 15px/1.6 var(--mono); overflow-wrap: anywhere; }
+.eq small { margin-left: 12px; font: 12px var(--font); color: var(--text-3); white-space: nowrap; }
+.eq .fx { color: var(--text-3); margin-right: 2px; }
+.plus-i { color: var(--text-3); }
+.eq-sign { color: var(--text-3); margin: 0 .3em; }
+.term-i { padding: 0; }
 .eq-i { font-family: var(--mono); }
 .round + .round { margin-top: 10px; }
 .round-t, .lead-p { color: var(--text-2); font-size: 12px; margin: 8px 0 2px; }
@@ -426,7 +428,7 @@ input.rolling::placeholder { color: transparent; }
 .bb-line.k { fill: #313131; } .bb-line.r { fill: #933C42; }
 .bb-sign { font: 700 9px var(--font); pointer-events: none; }
 .bb-sign.k { fill: #313131; } .bb-sign.r { fill: #933C42; }
-.bb-hole { fill: #313131; stroke: #cdcdcd; stroke-width: 1.8; } /* 照 Tinkercad：深色孔外圍一圈淡灰 */
+.bb-hole { fill: #313131; stroke: #cdcdcd; stroke-width: 1.6; } /* 照 Tinkercad：深色孔外圍一圈淡灰 */
 .bb-lab { font: 500 7px var(--font); fill: #3a3a3a; pointer-events: none; }
 .bb-lab2 { font: 700 8px var(--font); fill: #333; pointer-events: none; }
 /* 零件 */
@@ -590,6 +592,7 @@ input.bb-search:focus { padding-bottom: 0; }
 .modal-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .modal-body { padding: 12px 20px 20px; overflow: auto; overscroll-behavior: contain; }
 html.modal-open { overflow: hidden; }
+html { scrollbar-gutter: stable; } /* 開關彈窗時捲軸消失不會讓畫面左右跳 */
 .modal-body.gate-body { padding-bottom: 20px; }
 
 /* 標題列「⋯」檔案選單：淡入＋輕微下移，沒有彈跳 */
@@ -630,7 +633,8 @@ html.modal-open { overflow: hidden; }
 .bb-km .cell rect { transition: fill 160ms var(--out), stroke 160ms var(--out); }
 .bb-km .cell.t-ok rect { fill: color-mix(in srgb, var(--ok) 16%, transparent); stroke: var(--ok); }
 .bb-km .cell.t-bad rect { fill: color-mix(in srgb, var(--err) 14%, transparent); stroke: var(--err); stroke-width: 2.4; }
-.bb-km .cell.cur rect { stroke: var(--accent); stroke-width: 3; }
+.bb-km .cell.cur rect { stroke: #1a1a1a; stroke-width: 3; } /* 正在測的格子：黑框 */
+.bb-tbtns { display: inline-flex; gap: 6px; }
 .bb-km .cell.cur { animation: bb-cur 220ms cubic-bezier(0.23, 1, 0.32, 1); transform-box: fill-box; transform-origin: center; }
 @keyframes bb-cur { from { transform: scale(.94); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .bb-km .cell.cur { animation: none; } }
