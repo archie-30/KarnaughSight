@@ -14,7 +14,7 @@ export function renderProcess(vars: string[], values: number[], resultHtml: stri
   if (t.primes.length === 1 && t.primes[0].imp.mask === (1 << n) - 1) return `<p class="empty">所有輸入組合的輸出都是 1（或任意項），全部可合併，<span class="eq-i">F = 1</span>。</p>`;
 
   const T = (p: Implicant) => `<span class="term-i">${termHtml(p, vars)}</span>`;
-  const sum = (ps: Implicant[]) => ps.map(T).join('<span class="plus-i"> + </span>');
+  const sum = (ps: Implicant[]) => ps.map(T).join('<span class="plus-i">+</span>');
   const step = (no: number, title: string, body: string) =>
     `<div class="step"><div class="step-no">${no}</div><div class="step-main"><h3>${title}</h3>${body}</div></div>`;
   const line = (html: string, note = '') => `<div class="eq">${html}${note ? `<small>${note}</small>` : ''}</div>`;
@@ -38,7 +38,7 @@ export function renderProcess(vars: string[], values: number[], resultHtml: stri
               const [a, b] = it.pair!;
               const d = a.value ^ b.value;
               const elim = vars[n - 1 - Math.log2(d)];
-              return line(`${T(a)}<span class="plus-i"> + </span>${T(b)}<span class="eq-sign"> = </span>${T(it)}`, `消去 ${elim}${it.combined ? '' : '　→ 質含項'}`);
+              return line(`${T(a)}<span class="plus-i">+</span>${T(b)}<span class="eq-sign">=</span>${T(it)}`, `消去 ${elim}${it.combined ? '' : '　→ 質含項'}`);
             })
             .join('');
           return `<div class="round"><div class="round-t">第 ${k + 1} 輪：只差一個變數的兩項合併（X·Y + X·Y' = X）</div>${lines}</div>`;
@@ -51,7 +51,7 @@ export function renderProcess(vars: string[], values: number[], resultHtml: stri
   const multi = t.primes.filter((p) => partsOf(p).length > 1);
   const single = t.primes.filter((p) => partsOf(p).length <= 1);
   const primeLines =
-    multi.map((p) => line(`${T(p.imp)}<span class="eq-sign"> = </span>${sum(all(partsOf(p).map((m) => ({ value: m.value, mask: 0 }))))}`, p.essential ? '必要質含項' : '')).join('') +
+    multi.map((p) => line(`${T(p.imp)}<span class="eq-sign">=</span>${sum(all(partsOf(p).map((m) => ({ value: m.value, mask: 0 }))))}`, p.essential ? '必要質含項' : '')).join('') +
     (single.length ? line(`${sum(single.map((p) => p.imp))}`, '這些乘積無法再合併，本身就是質含項') : '');
   const ess = t.primes.filter((p) => p.essential);
   const essReason = ess

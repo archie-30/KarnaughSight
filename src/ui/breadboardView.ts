@@ -186,7 +186,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     void isRailCol;
     let s = '';
     for (let k = 0; k < BOARDS; k++) s += `<g transform="translate(0 ${k * BOARD_DY})">${one}</g>`;
-    for (const h of ALL_HOLES) { const q = holePos(h); s += `<circle class="bb-hole" cx="${q.x}" cy="${q.y}" r="1.75"/>`; }
+    for (const h of ALL_HOLES) { const q = holePos(h); s += `<circle class="bb-hole" cx="${q.x}" cy="${q.y}" r="2.5"/>`; }
     $<SVGGElement>('#bb-static').innerHTML = s;
   }
   drawStatic();
@@ -343,7 +343,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   function wireInner(w: BWire, sl: boolean, a = endPos(w.a), c = endPos(w.b)): string {
     const d = wireD(w, a, c);
     let s = `${sl ? `<path class="bb-halo${w.thick ? ' thick' : ''}" d="${d}"/>` : ''}<path class="bb-whit" d="${d}"/><path class="bb-wire${w.thick ? ' thick' : ''}${freshWire === w.id ? ' bb-draw' : ''}" pathLength="1" d="${d}" style="stroke:${w.color}"/>`;
-    if (!w.thick && !sl) for (const q of [a, c]) s += `<circle class="bb-wend" cx="${q.x}" cy="${q.y}" r="1.9" style="fill:${w.color}"/>`;
+    if (!w.thick && !sl) for (const q of [a, c]) s += `<circle class="bb-wend" cx="${q.x}" cy="${q.y}" r="2.3" style="fill:${w.color}"/>`;
     if (sl) {
       (w.pts ?? []).forEach((q, i) => { s += `<circle class="bb-hd" data-hd="${i}" cx="${q.x}" cy="${q.y}" r="3" style="fill:${w.color}"/>`; });
       s += `<circle class="bb-hd" data-hd="a" cx="${a.x}" cy="${a.y}" r="3.4" style="fill:${w.color}"/><circle class="bb-hd" data-hd="b" cx="${c.x}" cy="${c.y}" r="3.4" style="fill:${w.color}"/>`;
@@ -1187,7 +1187,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       extra = `<h3 class="bb-oh">最簡布林式</h3>${perLed.map((x) => `<div class="result small"><span class="fx">${x.l.label} =</span> <span class="expr">${exprHtml(x.expr)}</span></div>`).join('')}`;
     }
     if (kmOK) {
-      extra += `<div class="bb-oh-row"><h3 class="bb-oh">卡諾圖</h3><button class="btn" id="bb-test">${testing ? '停止測試' : '自動測試'}</button></div>
+      extra += `<div class="bb-oh-row"><h3 class="bb-oh">卡諾圖</h3><span class="bb-tbtns"><button class="btn subtle" id="bb-tclear" disabled>清除顏色</button><button class="btn" id="bb-test">${testing ? '停止測試' : '自動測試'}</button></span></div>
         <p class="bb-test-msg" id="bb-test-msg">${testing ? '' : '按「自動測試」會照卡諾圖一格一格撥開關、跑模擬，看 LED 對不對。點格子也能單獨試。'}</p>
         ${perLed.map((x, i) => `${perLed.length > 1 ? `<p class="bb-kml">${x.l.label}</p>` : ''}${kmHtml(i)}`).join('')}
         <h3 class="bb-oh">真值表</h3>`;
@@ -1203,6 +1203,13 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       </tbody></table></div>`;
     box.querySelector('#bb-mark')?.addEventListener('click', () => hooks.markDiff?.(diffMs ?? []));
     box.querySelector('#bb-test')?.addEventListener('click', () => (testing ? stopTest('已停止測試') : runTest()));
+    box.querySelector('#bb-tclear')?.addEventListener('click', () => {
+      if (testing) stopTest('');
+      box.querySelectorAll('.bb-km .cell').forEach((c) => c.classList.remove('t-ok', 't-bad', 'cur'));
+      (box.querySelector('#bb-tclear') as HTMLButtonElement).disabled = true;
+      const m = box.querySelector('#bb-test-msg');
+      if (m) m.textContent = '已清除測試顏色。';
+    });
     box.querySelectorAll<SVGGElement>('.bb-km .cell').forEach((c) => c.addEventListener('click', () => { if (!testing) tryCell(Number(c.dataset.m)); }));
     const send = box.querySelector('#bb-send');
     if (send) send.addEventListener('click', () => hooks.sendExpr(coverToString(minimize(d.rows.map((r) => r[0] as number), k).cover, vars, d.rows.map((r) => r[0] as number))));
@@ -1243,6 +1250,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       box.querySelectorAll(`.bb-km[data-led="${j}"] .cell.cur`).forEach((c) => c.classList.remove('cur'));
       if (cell) { cell.classList.remove('t-ok', 't-bad'); void cell.getBoundingClientRect(); cell.classList.add('cur', ok ? 't-ok' : 't-bad'); }
     });
+    const tc = box.querySelector<HTMLButtonElement>('#bb-tclear');
+    if (tc) tc.disabled = false;
     return allOk;
   }
   function stopTest(text: string) {
