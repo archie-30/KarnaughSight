@@ -9,7 +9,7 @@ import { initBreadboard } from './ui/breadboardView';
 import { download, exportPng } from './ui/exportImage';
 import { rollText } from './ui/rollText';
 import { openAi } from './ai/aiPanel';
-import { circuitPrompt, simplifyPrompt } from './ai/prompts';
+import { circuitPrompt, FALLBACK, simplifyPrompt } from './ai/prompts';
 import { layoutFor } from './logic/kmap';
 import { applyLayout, DUR_SMOOTH, EASE_SMOOTH, initDrag, loadLayout, reduced } from './ui/dragLayout';
 
@@ -464,8 +464,10 @@ function bind() {
     const { vars, values } = state;
     const res = minimize(values, vars.length);
     const expr = coverToString(res.cover, vars, values);
-    if (b.id === 'ai-simp') openAi('AI 解說：化簡結果', (d) => simplifyPrompt(vars, values, expr, d));
-    else openAi('AI 解說：邏輯閘電路', (d) => circuitPrompt(vars, res.cover, expr, d));
+    // 同一個欄位＋同一題（變數與函數值相同）→ 開回同一段對話，不重問
+    const sig = `${vars.join('')}:${values.join('')}`;
+    if (b.id === 'ai-simp') openAi(`simp|${sig}`, '化簡結果', `請解說化簡結果：F = ${expr}`, () => simplifyPrompt(vars, values, expr, false), FALLBACK.simp);
+    else openAi(`circ|${sig}`, '邏輯閘電路', `請解說這個電路：F = ${expr}`, () => circuitPrompt(vars, res.cover, expr, false), FALLBACK.circ);
   });
   for (const id of ['#p-expr', '#p-res']) $(id).addEventListener('click', (e) => { if ((e.target as Element).closest('.proc-open')) openProc(); });
   function openProc() {

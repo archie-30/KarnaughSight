@@ -7,7 +7,7 @@ import { autoBuild, type AutoResult, type Lit } from '../logic/autoWire';
 import { exportPng } from './exportImage';
 import { renderKmap } from './kmapView';
 import { openAi } from '../ai/aiPanel';
-import { boardPrompt } from '../ai/prompts';
+import { boardPrompt, FALLBACK } from '../ai/prompts';
 import { cellMinterm, layoutFor } from '../logic/kmap';
 
 export interface BbHooks {
@@ -1220,14 +1220,17 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
       const vals = d2.rows.map((r) => r[0] as number);
       const m2 = hooks.getMain();
       const same = m2.vars.length === k2 && k2 > 0;
-      openAi('AI 解說：麵包板電路', (det) => boardPrompt({
+      const info = {
         chips: b.parts.filter((p) => isIC(p.type)).sort((x, y) => x.y - y.y || x.x - y.x).map((p) => `74HC${p.type.slice(2)}`),
         inputs: vs, outputs: d2.leds.map((l) => l.label ?? 'F'),
         expr: coverToString(minimize(vals, k2).cover, vs, vals),
         rows: vals.map((f, m) => ({ m, f, want: same ? m2.values[m] : null })),
         mainExpr: same ? coverToString(minimize(m2.values, k2).cover, m2.vars, m2.values) : null,
         burnt: d2.burnt,
-      }, det));
+      };
+      // 同一塊板子＋同樣的主畫面 → 開回同一段對話
+      const sig = JSON.stringify([info.chips, info.rows, info.mainExpr, b.wires.length]);
+      openAi(`board|${sig}`, '麵包板電路', `請解說我接的電路：${info.outputs[0]} = ${info.expr}`, () => boardPrompt(info, false), FALLBACK.board);
     });
     box.querySelector('#bb-test')?.addEventListener('click', () => (testing ? stopTest('已停止測試') : runTest()));
     box.querySelector('#bb-tclear')?.addEventListener('click', () => {

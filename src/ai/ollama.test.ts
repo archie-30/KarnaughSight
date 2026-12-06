@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanMath, pickModels, toHtml } from './ollama';
+import { cleanMath, pickModels, splitSuggest, toHtml } from './ollama';
 
 describe('cleanMath：LaTeX 轉撇號寫法', () => {
   it('bar／overline／上橫線字元', () => {
@@ -10,8 +10,12 @@ describe('cleanMath：LaTeX 轉撇號寫法', () => {
     expect(cleanMath('\\overline{AB}')).toBe("(AB)'");
   });
   it('toHtml 會跳脫 HTML 並把條列變區塊', () => {
-    expect(toHtml('<b>x</b>')).toBe('&lt;b&gt;x&lt;/b&gt;');
-    expect(toHtml('- a\n- b')).toBe('<span class="ai-li"><i>•</i>a</span><span class="ai-li"><i>•</i>b</span>');
+    expect(toHtml('<b>x</b>')).toBe('<p>&lt;b&gt;x&lt;/b&gt;</p>');
+    expect(toHtml('### 標題\n- **a**\n- b')).toBe('<h4>標題</h4><ul><li><b>a</b></li><li>b</li></ul>');
+  });
+  it('splitSuggest 拆出建議問題', () => {
+    expect(splitSuggest('答案\n建議問題：甲問題？｜乙問題？｜丙問題？')).toEqual({ body: '答案', qs: ['甲問題？', '乙問題？', '丙問題？'] });
+    expect(splitSuggest('只有答案').qs).toEqual([]);
   });
 });
 describe('pickModels', () => {
