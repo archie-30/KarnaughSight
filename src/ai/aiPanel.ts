@@ -3,7 +3,7 @@
  * - 每個「AI 解說」按鈕對應一段對話；同一個欄位、同一題再按，直接打開原本的對話，不重問。
  * - 可以追問；AI 回覆中不能送出新問題（可按停止）。
  * - 每次回覆後給 3 個建議問題。
- * - 啟動中（B3 晶片＋進度環）與生成中（G2 邏輯分析儀波形）在對話區播大動畫；生成完動畫先退場，文字才逐行淡入。
+ * - 啟動中（B1 走線上電）與生成中（G2 邏輯分析儀波形）在對話區播大動畫；生成完動畫先退場，文字才逐行淡入。
  * 對話只存在記憶體，重新整理就清空（不寫 localStorage）。
  */
 import { chat, detect, FAST, isLoaded, pickModels, splitSuggest, toHtml, type ChatMsg, type Detect } from './ollama';
@@ -164,14 +164,46 @@ function finish() {
 }
 
 /* ───────── 對話區的大動畫 ─────────
- * 載入中 B3：晶片＋進度環（環 1.8s 等速轉、弧長 1→62→1）。
+ * 載入中 B1：走線上電（訊號沿走線依序進晶片，腳一根根亮，核心通電，停頓後淡出；沒有任何旋轉）。
  * 生成中 G2：邏輯分析儀波形 A／B／Y（Y = A⊕B，A B 依格雷碼 00→01→11→10），3.2s 等速捲動。
  * 進場 250ms 減速、退場 160ms 加速；生成完先等循環到停頓點（最多 600ms）再退場，然後文字逐行淡入。 */
 const EASE_IN = 'cubic-bezier(0.1, 0.9, 0.2, 1)'; // 進場／減速
 const EASE_OUT = 'cubic-bezier(0.9, 0.1, 1, 0.2)'; // 退場／加速
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const B3 = `<svg class="b3" viewBox="0 0 120 120" aria-hidden="true"><circle class="trk" cx="60" cy="60" r="34"/><g class="rot"><circle class="arc" cx="60" cy="60" r="34" pathLength="100"/></g><g class="chip"><path class="pin" d="M54 48v-5M60 48v-5M66 48v-5M54 72v5M60 72v5M66 72v5M48 54h-5M48 60h-5M48 66h-5M72 54h5M72 60h5M72 66h5"/><rect x="48" y="48" width="24" height="24" rx="4"/><circle cx="53.5" cy="53.5" r="1.6"/></g></svg>`;
+/** B1 走線上電：三條走線依序把訊號送進晶片 → 左腳亮 → 其餘腳一根根亮 → 核心通電 → 輸出線 → 停一下 → 一起淡出 */
+const B1 = `<svg class="b1" viewBox="0 0 220 120" aria-hidden="true">
+  <g class="base"><path d="M16 24H62V45H112M16 60H112M16 96H62V75H112"/><path d="M188 45H204M188 60H204M188 75H204"/></g>
+  <g class="tm"><circle cx="16" cy="24" r="3"/><circle cx="16" cy="60" r="3"/><circle cx="16" cy="96" r="3"/></g>
+  <g class="lit"><path class="tr" pathLength="100" d="M16 24H62V45H112"/><path class="tr" pathLength="100" d="M16 60H112"/><path class="tr" pathLength="100" d="M16 96H62V75H112"/>
+    <path class="out" pathLength="100" d="M188 45H204"/><path class="out" pathLength="100" d="M188 60H204"/><path class="out" pathLength="100" d="M188 75H204"/></g>
+  <g class="tmo"><circle cx="16" cy="24" r="3"/><circle cx="16" cy="60" r="3"/><circle cx="16" cy="96" r="3"/></g>
+  <g class="pins">${[45, 60, 75].map((y) => `<path d="M112 ${y}H120"/>`).join('')}${[135, 150, 165].map((x) => `<path d="M${x} 30V22"/>`).join('')}${[45, 60, 75].map((y) => `<path d="M180 ${y}H188"/>`).join('')}${[165, 150, 135].map((x) => `<path d="M${x} 90V98"/>`).join('')}</g>
+  <g class="pino">${[45, 60, 75].map((y) => `<path d="M112 ${y}H120"/>`).join('')}${[135, 150, 165].map((x) => `<path d="M${x} 30V22"/>`).join('')}${[45, 60, 75].map((y) => `<path d="M180 ${y}H188"/>`).join('')}${[165, 150, 135].map((x) => `<path d="M${x} 90V98"/>`).join('')}</g>
+  <rect class="body" x="120" y="30" width="60" height="60" rx="6"/><rect class="core" x="134" y="44" width="32" height="32" rx="3"/>
+  <text class="lbl" x="150" y="64">E4B</text></svg>`;
+const T = 3600; // 一圈 3.6 秒：0–2.4s 上電、2.4–2.9s 停住、2.9–3.2s 淡出、3.2–3.6s 空白
+function powerUp(svg: Element) {
+  if (reduced()) { svg.classList.add('still'); return; }
+  const cur = 'cubic-bezier(0.33, 0, 0.67, 1)';
+  const run = (n: Element, at: number, dur: number, off: Keyframe, on: Keyframe, easing = cur) => n.animate([
+    { ...off, opacity: 1, offset: 0 }, { ...off, opacity: 1, offset: at / T, easing }, { ...on, opacity: 1, offset: (at + dur) / T },
+    { ...on, opacity: 1, offset: 2900 / T, easing: 'cubic-bezier(0.9, 0.1, 1, 0.2)' }, { ...on, opacity: 0, offset: 3200 / T }, { ...on, opacity: 0, offset: 1 },
+  ], { duration: T, iterations: Infinity });
+  const tr = svg.querySelectorAll('.tr'), tm = svg.querySelectorAll('.tmo circle'), pins = svg.querySelectorAll('.pino path'), outs = svg.querySelectorAll('.out');
+  // 三條線錯開 350ms 出發，各走 550ms；到了就點亮對應的左腳
+  tr.forEach((p, i) => {
+    const at = 150 + i * 350;
+    run(tm[i], at, 120, { fillOpacity: 0 }, { fillOpacity: 1 });
+    run(p, at, 550, { strokeDashoffset: 100 }, { strokeDashoffset: 0 });
+    run(pins[i], at + 550, 120, { strokeOpacity: 0 }, { strokeOpacity: 1 });
+  });
+  // 其餘 9 支腳順時針一根根亮（上 → 右 → 下），每根差 70ms
+  for (let k = 3; k < 12; k++) run(pins[k], 1450 + (k - 3) * 70, 120, { strokeOpacity: 0 }, { strokeOpacity: 1 });
+  // 核心通電（減速淡入）、輸出線往外走
+  run(svg.querySelector('.core')!, 2100, 250, { fillOpacity: 0, transform: 'scale(.9)' }, { fillOpacity: 1, transform: 'none' }, 'cubic-bezier(0.1, 0.9, 0.2, 1)');
+  outs.forEach((o, i) => run(o, 2250 + i * 60, 220, { strokeDashoffset: 100 }, { strokeDashoffset: 0 }));
+}
 
 function wave(bits: number[], top: number, delay = 0): string {
   const lv = (b: number) => (b ? top : top + 16);
@@ -218,7 +250,7 @@ function untilPause(): number {
   if (!stage || reduced()) return 0;
   const a = stage.querySelector('.ai-art')!.getAnimations({ subtree: true })[0];
   const t = Number(a?.currentTime ?? 0);
-  const step = stagePh === 'gen' ? 400 : 1800; // 波形每 40px 一格（0.4s）、進度環一圈 1.8s
+  const step = stagePh === 'gen' ? 400 : T; // 波形每 40px 一格（0.4s）、上電一圈 3.6s 的結尾是停頓
   const w = step - (t % step);
   return w <= 600 ? w : 0;
 }
@@ -262,7 +294,8 @@ function setArt(ph: 'boot' | 'gen' | '') {
   const art = stage!.querySelector<HTMLElement>('.ai-art')!;
   art.getAnimations().forEach((a) => a.cancel());
   art.className = `ai-art ${ph}`;
-  art.innerHTML = ph === 'gen' ? G2 : B3;
+  art.innerHTML = ph === 'gen' ? G2 : B1;
+  if (ph !== 'gen') powerUp(art.firstElementChild!);
   phIdx = -1;
 }
 
