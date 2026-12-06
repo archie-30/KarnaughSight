@@ -530,11 +530,15 @@ input.rolling::placeholder { color: transparent; }
 .bb-canvas.hot { cursor: pointer; }
 .bb-canvas.wiring { cursor: crosshair; }
 /* 右上：模擬膠囊 + ⋯ */
-.bb-pill { display: inline-flex; align-items: center; gap: 10px; height: 34px; padding: 0 16px 0 13px; margin-left: 6px; border-radius: 17px; border: 2px solid #b8bcc4; background: #fff; color: #222; font: 700 13px var(--font); cursor: pointer; transition: background-color 120ms var(--out), border-color 120ms var(--out), transform 120ms var(--out); }
-.bb-pill:hover { border-color: #8f949c; }
+/* 模擬按鈕：未模擬＝淺綠（按了開始），模擬中＝淺紅（按了停止） */
+.bb-pill { display: inline-flex; align-items: center; gap: 10px; height: 34px; padding: 0 16px 0 13px; margin-left: 6px; border-radius: 17px; border: 1.5px solid #9fd89f; background: #e6f5e6; color: #0e5c0e; font: 700 13px var(--font); cursor: pointer; transition: background-color 160ms var(--out), border-color 160ms var(--out), color 160ms var(--out), transform 120ms var(--out); }
+.bb-pill:hover { background: #d6efd6; border-color: #7cc77c; }
 .bb-pill:active:not(:disabled) { transform: scale(.97); }
-.bb-pill svg { fill: #222; }
-.bb-pill[aria-pressed="true"] { border-color: #222; }
+.bb-pill svg { fill: currentColor; }
+.bb-pill[aria-pressed="true"] { background: #fde7e9; border-color: #f1a7ae; color: #a4262c; }
+.bb-pill[aria-pressed="true"]:hover { background: #fbd9dc; border-color: #e88a93; }
+.bb-bghost { fill: color-mix(in srgb, var(--accent) 8%, transparent); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 4; pointer-events: none; animation: bb-in 140ms var(--out) both; }
+.bb-bghost.add { fill: color-mix(in srgb, var(--ok) 10%, transparent); stroke: var(--ok); }
 .bb-tip { position: absolute; left: 0; top: 0; z-index: 4; padding: 4px 8px; border-radius: 6px; background: #1f2329; color: #fff; font-size: 12px; pointer-events: none; opacity: 0; transform: translate(-50%, calc(-100% - 10px)) scale(.96); transition: opacity 120ms var(--out), transform 120ms var(--out); white-space: nowrap; }
 .bb-tip.on { opacity: 1; transform: translate(-50%, calc(-100% - 10px)); }
 .bb-msg { position: absolute; left: 50%; bottom: 14px; z-index: 5; padding: 6px 12px; border-radius: 8px; background: #1f2329; color: #fff; font-size: 13px; opacity: 0; pointer-events: none; transform: translate(-50%, 8px); transition: opacity 160ms var(--out), transform 160ms var(--out); }
