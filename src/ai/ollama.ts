@@ -104,18 +104,39 @@ export function cleanMath(s: string): string {
   return t;
 }
 
-/** 純文字 → 安全的 HTML：保留換行、**粗體**、條列；去掉 # 標題符號與表格線 */
+/** 拆出回覆最後的「建議問題：A｜B｜C」；生成中途也先把這段藏起來 */
+export function splitSuggest(text: string): { body: string; qs: string[] } {
+  const m = /\n?\s*(?:\*\*)?建議(?:問題|追問)(?:\*\*)?\s*[:：]?(?:\*\*)?\s*([\s\S]*)$/.exec(text);
+  if (!m) return { body: text.trimEnd(), qs: [] };
+  const qs = m[1]
+    .split(/[|｜\n]/)
+    .map((x) => cleanMath(x).replace(/^\s*(?:[-*•]|\d+[.、)]|[（(]?\d[）)])\s*/, '').replace(/\*\*/g, '').trim())
+    .filter((x) => x.length >= 2 && x.length <= 40);
+  return { body: text.slice(0, m.index).trimEnd(), qs };
+}
+
+/** 純文字（簡易 Markdown）→ 安全的 HTML：### 小標題、**粗體**、`代碼`、條列、段落；去掉表格線 */
 export function toHtml(s: string): string {
   const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  return cleanMath(s)
-    .split('\n')
-    .map((line) => {
-      let l = line.replace(/^\s*#{1,6}\s*/, '').replace(/^\s*\|?\s*-{3,}.*$/, '');
-      const li = /^\s*(?:[-*•]|\d+[.、)])\s+/.exec(l);
-      l = esc(li ? l.slice(li[0].length) : l).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
-      return li ? `<span class="ai-li"><i>${esc(li[0].trim().replace(/^[-*]$/, '•'))}</i>${l}</span>` : l;
-    })
-    .join('\n')
-    .replace(/(<span class="ai-li">.*?<\/span>)\n/g, '$1') // 條列本身是區塊，不再多空一行
-    .replace(/\n{3,}/g, '\n\n');
+  const inline = (x: string) => esc(x)
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
+  const out: string[] = [];
+  let list: 'ul' | 'ol' | null = null;
+  const endList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  for (const raw of cleanMath(s).split('\n')) {
+    const line = raw.trimEnd();
+    if (/^\s*\|?\s*:?-{3,}/.test(line) || /^\s*-{3,}\s*$/.test(line)) continue;
+    const h = /^\s*#{1,6}\s+(.*)$/.exec(line);
+    const ul = /^\s*[-*•]\s+(.*)$/.exec(line);
+    const ol = /^\s*(\d+)[.、)]\s+(.*)$/.exec(line);
+    if (h) { endList(); out.push(`<h4>${inline(h[1].replace(/\*\*/g, ''))}</h4>`); }
+    else if (ul) { if (list !== 'ul') { endList(); out.push('<ul>'); list = 'ul'; } out.push(`<li>${inline(ul[1])}</li>`); }
+    else if (ol) { if (list !== 'ol') { endList(); out.push(`<ol start="${ol[1]}">`); list = 'ol'; } out.push(`<li>${inline(ol[2])}</li>`); }
+    else if (!line.trim()) endList();
+    else { endList(); out.push(`<p>${inline(line.replace(/\|/g, ' '))}</p>`); }
+  }
+  endList();
+  return out.join('');
 }
