@@ -641,14 +641,20 @@ html { scrollbar-gutter: stable; } /* 開關彈窗時捲軸消失不會讓畫面
 @media (prefers-reduced-motion: reduce) { .bb-km .cell.cur { animation: none; } }
 /* AI 對話側欄（階段 4，本地 Ollama；v0.21.0 起改成左側對話欄） */
 .ai-btn svg { color: var(--accent); }
-.ai-side { position: fixed; left: 0; top: 48px; bottom: 0; z-index: 20; width: min(420px, 92vw); display: flex; flex-direction: column; background: var(--card); border-right: 1px solid var(--stroke-strong); box-shadow: 8px 0 24px rgba(0,0,0,.08); transform: translateX(-102%); visibility: hidden; transition: transform 240ms cubic-bezier(0.23, 1, 0.32, 1), visibility 0s linear 240ms; }
+:root { --ai-w: 400px; }
+/* 側欄打開時把頁面往右推（像接線頁右欄一樣佔位，不蓋住內容） */
+.body { transition: margin-left 240ms cubic-bezier(0.23, 1, 0.32, 1); }
+html.ai-open .body { margin-left: var(--ai-w); }
+@media (max-width: 900px) { html.ai-open .body { margin-left: 0; } }
+.ai-side { position: fixed; left: 0; top: 48px; bottom: 0; z-index: 20; width: min(var(--ai-w), 92vw); display: flex; flex-direction: column; background: var(--card); border-right: 1px solid var(--stroke-strong); transform: translateX(-102%); visibility: hidden; transition: transform 240ms cubic-bezier(0.23, 1, 0.32, 1), visibility 0s linear 240ms; }
 .ai-side.in { transform: none; visibility: visible; transition: transform 240ms cubic-bezier(0.23, 1, 0.32, 1), visibility 0s; }
 .ai-head { display: flex; align-items: center; gap: 4px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--stroke); }
 .ai-ht { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ai-ht b { font-size: 15px; }
 .ai-ht b::before { content: "AI 解說 · "; color: var(--text-3); font-weight: 600; }
 .ai-ht small { min-height: 15px; font-size: 11px; color: var(--text-3); }
-.ai-log { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.ai-log { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; direction: rtl; } /* 捲軸放左邊 */
+.ai-log > * { direction: ltr; }
 .ai-msg { max-width: 100%; font-size: 14px; line-height: 1.7; animation: ai-msg-in 220ms cubic-bezier(0.23, 1, 0.32, 1) both; }
 .ai-msg.seen { animation: none; }
 @keyframes ai-msg-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -669,8 +675,9 @@ html { scrollbar-gutter: stable; } /* 開關彈窗時捲軸消失不會讓畫面
 .ai-md em { font-style: normal; color: var(--accent); }
 .ai-md code, .ai-help code { font: 13px var(--mono); padding: 1px 4px; border-radius: 4px; background: var(--card); border: 1px solid var(--stroke); }
 .ai-meta { display: block; margin-top: 6px; font-size: 11px; color: var(--text-3); }
-.ai-dock { border-top: 1px solid var(--stroke); padding: 8px 12px 6px; display: flex; flex-direction: column; gap: 6px; }
+.ai-dock { border-top: 1px solid var(--stroke); padding: 8px 12px 4px; display: flex; flex-direction: column; gap: 6px; }
 /* 狀態列：固定高度，不跳版 */
+.ai-state:not(.on) { display: none; } /* 沒在啟動／生成時不佔位，減少下方留白 */
 .ai-state { height: 22px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; }
 .ai-st { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ai-st b { font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -697,14 +704,14 @@ html { scrollbar-gutter: stable; } /* 開關彈窗時捲軸消失不會讓畫面
 .ai-chip:hover { background: var(--accent-soft); border-color: var(--accent); }
 .ai-chip:active { transform: scale(.97); }
 .ai-ask { display: flex; align-items: flex-end; gap: 6px; }
-.ai-ask textarea { flex: 1; resize: none; min-height: 36px; max-height: 120px; padding: 8px 10px; border-radius: var(--r-ctl); border: 1px solid var(--stroke-strong); border-bottom: 2px solid var(--stroke-strong); font: 14px/1.4 var(--font); background: var(--card); color: var(--text); outline: none; transition: border-color 120ms var(--out), background-color 120ms var(--out); }
+.ai-ask textarea { flex: 1; line-height: 20px !important; resize: none; height: 38px; min-height: 38px; max-height: 118px; overflow-y: hidden; padding: 8px 10px; border-radius: var(--r-ctl); border: 1px solid var(--stroke-strong); border-bottom: 2px solid var(--stroke-strong); font: 14px/1.4 var(--font); background: var(--card); color: var(--text); outline: none; transition: border-color 120ms var(--out), background-color 120ms var(--out); }
 .ai-ask textarea:focus { border-bottom-color: var(--accent); }
 .ai-ask textarea:disabled { background: var(--card-2); color: var(--text-3); }
 .ai-send { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 0; border-radius: var(--r-ctl); background: var(--accent); color: #fff; cursor: pointer; transition: opacity 120ms var(--out), transform 120ms var(--out); }
 .ai-send:disabled { opacity: .35; cursor: default; }
 .ai-send:active:not(:disabled) { transform: scale(.95); }
 .ai-stop { height: 36px; flex: none; }
-.ai-foot { margin: 0; font-size: 11px; color: var(--text-3); }
+.ai-foot { margin: 0; font-size: 11px; line-height: 16px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ai-help { font-size: 14px; line-height: 1.7; animation: ai-msg-in 220ms cubic-bezier(0.23, 1, 0.32, 1) both; }
 .ai-help ol { margin: 8px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
 .ai-help li { padding: 6px 8px; border-radius: 6px; }

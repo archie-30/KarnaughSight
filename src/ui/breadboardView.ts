@@ -1469,6 +1469,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     undo() { undo(); renderBar(); },
     redo() { redo(); renderBar(); },
     syncHist: () => renderBar(),
+    /** 接線頁的「恢復預設版面」：右欄寬度回預設、畫面縮放到看得到全部 */
+    resetLayout() { setPanelW(PANEL_W, true); animView(fitTarget()); },
     refresh() {
       if (!fitted) fit();
       renderParts();
