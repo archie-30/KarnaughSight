@@ -5,6 +5,8 @@ import {
 import { coverToString, minimize } from '../logic/qm';
 import { autoBuild, type AutoResult, type Lit } from '../logic/autoWire';
 import { exportPng } from './exportImage';
+import { renderKmap } from './kmapView';
+import { cellMinterm, layoutFor } from '../logic/kmap';
 
 export interface BbHooks {
   getMain: () => { vars: string[]; values: number[] };
@@ -145,8 +147,9 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
           <div class="bb-msg" id="bb-msg" aria-live="polite"></div>
         </div>
       </div>
-      <aside class="bb-panel card">
-        <div class="bb-tabs" id="bb-tabs"><button class="on" data-tab="parts">零件</button><button data-tab="out">推導結果</button><button data-tab="steps">接線步驟</button><span class="bb-tabthumb"></span></div>
+      <aside class="bb-panel card" id="bb-panel">
+        <div class="bb-resize" id="bb-resize" role="separator" aria-orientation="vertical" aria-label="拖動調整右欄寬度（雙擊恢復預設）" tabindex="0" title="拖動調整寬度，雙擊恢復預設"></div>
+        <div class="bb-phead"><div class="bb-tabs" id="bb-tabs"><button class="on" data-tab="parts">零件</button><button data-tab="out">推導結果</button><button data-tab="steps">接線步驟</button><span class="bb-tabthumb"></span></div><button class="icon-btn bb-wreset" id="bb-wreset" title="恢復預設寬度" aria-label="恢復預設寬度" hidden><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 1-5.4 6.6l1.3-.3A4.2 4.2 0 1 0 5 4.8L6.6 6.4H2.4V2.2L4 3.8A5.5 5.5 0 0 1 8 2.5z"/></svg></button></div>
         <div class="bb-tabbody" id="bb-parts-tab">
           <input id="bb-search" type="text" class="bb-search" placeholder="搜尋零件" autocomplete="off" spellcheck="false" />
           <div id="bb-list" class="bb-list"></div>
@@ -997,6 +1000,34 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     renderParts();
   });
 
+  // ---- 右欄寬度：拖左緣調整，按鈕或雙擊恢復預設（不存起來，重新整理就回預設） ----
+  const PANEL_W = 360;
+  const stage = $<HTMLElement>('.bb-stage'), grip = $<HTMLElement>('#bb-resize'), wreset = $<HTMLButtonElement>('#bb-wreset');
+  let panelW = PANEL_W;
+  const setPanelW = (w: number, animate: boolean) => {
+    const max = Math.max(300, Math.min(760, stage.clientWidth - 420));
+    panelW = Math.round(Math.min(max, Math.max(280, w)));
+    stage.classList.toggle('bb-anim', animate && !reduced());
+    stage.style.setProperty('--bb-pw', `${panelW}px`);
+    const off = panelW !== PANEL_W;
+    if (off && wreset.hidden) { wreset.hidden = false; if (!reduced()) wreset.animate([{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }); }
+    else if (!off && !wreset.hidden) wreset.hidden = true;
+  };
+  grip.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    const sx = e.clientX, w0 = panelW;
+    grip.setPointerCapture(e.pointerId);
+    stage.classList.add('bb-sizing');
+    const mv = (ev: PointerEvent) => setPanelW(w0 - (ev.clientX - sx), false);
+    const up = () => { stage.classList.remove('bb-sizing'); grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); };
+    grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+  });
+  grip.addEventListener('dblclick', () => setPanelW(PANEL_W, true));
+  grip.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setPanelW(panelW + (e.key === 'ArrowLeft' ? 20 : -20), true); }
+  });
+  wreset.addEventListener('click', () => setPanelW(PANEL_W, true));
+
   // ---- 分頁 ----
   const tabs = $<HTMLElement>('#bb-tabs');
   const setTab = (name: string) => {
@@ -1065,9 +1096,17 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     const k = d.switches.length, vars = d.switches.map((s) => s.label!);
     let extra = '';
     let diffMs: number[] | null = null;
+    // 每顆 LED：最簡布林式＋卡諾圖（2～5 個變數才畫圖）
+    const perLed = d.leds.map((l, j) => {
+      const values = d.rows.map((r) => r[j] as number);
+      const res = minimize(values, k);
+      return { l, values, cover: res.cover, expr: coverToString(res.cover, vars, values) };
+    });
+    const exprHtml = (e: string) => e.replace(/([A-E])'/g, '<span class="ov">$1</span>');
+    const kmOK = k >= 2 && k <= 5;
+    const kmHtml = (i: number) => (kmOK ? `<div class="bb-km" data-led="${i}">${renderKmap(vars, perLed[i].values, perLed[i].cover)}</div>` : '');
     if (d.leds.length === 1) {
-      const values = d.rows.map((r) => r[0] as number);
-      const expr = coverToString(minimize(values, k).cover, vars, values);
+      const values = perLed[0].values;
       let cmp: string;
       // 電路沒用到最後幾個變數時，推導表只有前 k 個變數：主畫面第 m 列對應推導表第 m >> (n-k) 列
       if (mn.vars.length >= k && mn.vars.length > 0) {
@@ -1077,7 +1116,15 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
           ? `<p class="ws-cmp bad">和主畫面的函數有 ${diffMs.length} 列不同（下表紅色列）</p><button class="btn" id="bb-mark">在卡諾圖上標出</button>`
           : `<p class="ws-cmp ok">和主畫面的函數完全相同（任意項不計）</p>`;
       } else cmp = `<p class="ws-cmp muted">主畫面是 ${mn.vars.length} 個變數，你的電路用了 ${k} 個，無法直接比較</p>`;
-      extra = `<div class="result small"><span class="fx">${d.leds[0].label} =</span> <span class="expr">${expr.replace(/([A-E])'/g, '<span class="ov">$1</span>')}</span></div>${cmp}<button class="btn" id="bb-send">把最簡式送到主畫面</button>`;
+      extra = `<h3 class="bb-oh">最簡布林式</h3><div class="result small"><span class="fx">${d.leds[0].label} =</span> <span class="expr">${exprHtml(perLed[0].expr)}</span></div>${cmp}<button class="btn" id="bb-send">把最簡式送到主畫面</button>`;
+    } else {
+      extra = `<h3 class="bb-oh">最簡布林式</h3>${perLed.map((x) => `<div class="result small"><span class="fx">${x.l.label} =</span> <span class="expr">${exprHtml(x.expr)}</span></div>`).join('')}`;
+    }
+    if (kmOK) {
+      extra += `<div class="bb-oh-row"><h3 class="bb-oh">卡諾圖</h3><button class="btn" id="bb-test">${testing ? '停止測試' : '自動測試'}</button></div>
+        <p class="bb-test-msg" id="bb-test-msg">${testing ? '' : '按「自動測試」會照卡諾圖一格一格撥開關、跑模擬，看 LED 對不對。點格子也能單獨試。'}</p>
+        ${perLed.map((x, i) => `${perLed.length > 1 ? `<p class="bb-kml">${x.l.label}</p>` : ''}${kmHtml(i)}`).join('')}
+        <h3 class="bb-oh">真值表</h3>`;
     }
     // 主畫面同樣變數數時，推導表多一欄「主畫面」並把不同的列標紅
     const mn2 = hooks.getMain();
@@ -1089,9 +1136,91 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
         ${d.rows.map((r, m) => `<tr class="${r[0] === 1 ? 'one' : ''}${badRows.has(m) ? ' bad' : ''}" style="--k:${m}">${vars.map((_, i) => `<td>${(m >> (k - 1 - i)) & 1}</td>`).join('')}${r.map((v) => `<td class="f">${v}</td>`).join('')}${cmpCol ? `<td class="exp">${expOf(m)}</td>` : ''}</tr>`).join('')}
       </tbody></table></div>`;
     box.querySelector('#bb-mark')?.addEventListener('click', () => hooks.markDiff?.(diffMs ?? []));
+    box.querySelector('#bb-test')?.addEventListener('click', () => (testing ? stopTest('已停止測試') : runTest()));
+    box.querySelectorAll<SVGGElement>('.bb-km .cell').forEach((c) => c.addEventListener('click', () => { if (!testing) tryCell(Number(c.dataset.m)); }));
     const send = box.querySelector('#bb-send');
     if (send) send.addEventListener('click', () => hooks.sendExpr(coverToString(minimize(d.rows.map((r) => r[0] as number), k).cover, vars, d.rows.map((r) => r[0] as number))));
   }
+
+  // ---- 自動測試：照卡諾圖的格子順序，一格一格把開關撥成那一格的輸入、跑模擬、看 LED ----
+  let testing = false, testTimer = 0, testSaved: { id: number; bits?: number; v?: number }[] = [];
+  const setInputs = (m: number) => {
+    const sw = derive(b).switches, k = sw.length;
+    sw.forEach((x, i) => {
+      const bit = (m >> (k - 1 - i)) & 1;
+      const [id, pos] = x.key.split(':').map(Number);
+      const p = b.parts.find((q) => q.id === id);
+      if (!p) return;
+      if (pos === undefined || Number.isNaN(pos)) p.v = bit as 0 | 1;
+      else p.bits = ((p.bits ?? 0) & ~(1 << pos)) | (bit << pos);
+    });
+    quietRec = true;
+    renderParts();
+  };
+  const ensureRun = () => { if (!running) $<HTMLButtonElement>('#bb-run').click(); };
+  /** 撥到第 m 格、跑模擬，回傳每顆 LED 是否跟推導表一致；並把格子標上結果 */
+  function tryCell(m: number): boolean {
+    ensureRun();
+    setInputs(m);
+    const d = derive(b);
+    const sim = simulate(b);
+    const box = $<HTMLElement>('#bb-out-tab');
+    let allOk = true;
+    d.leds.forEach((l, j) => {
+      const got = sim.leds.get(l.id)?.v ?? null;
+      const mn = hooks.getMain();
+      // 有主畫面可比時以主畫面為準，否則以推導表為準
+      const want = mn.vars.length === d.switches.length && mn.values[m] !== 2 && d.leds.length === 1 ? mn.values[m] : d.rows[m][j];
+      const ok = got === want;
+      if (!ok) allOk = false;
+      const cell = box.querySelector<SVGGElement>(`.bb-km[data-led="${j}"] .cell[data-m="${m}"]`);
+      box.querySelectorAll(`.bb-km[data-led="${j}"] .cell.cur`).forEach((c) => c.classList.remove('cur'));
+      if (cell) { cell.classList.remove('t-ok', 't-bad'); void cell.getBoundingClientRect(); cell.classList.add('cur', ok ? 't-ok' : 't-bad'); }
+    });
+    return allOk;
+  }
+  function stopTest(text: string) {
+    window.clearTimeout(testTimer);
+    if (!testing) return;
+    testing = false;
+    for (const t of testSaved) { const p = b.parts.find((q) => q.id === t.id); if (p) { p.bits = t.bits; p.v = t.v as 0 | 1 | undefined; } }
+    quietRec = true;
+    renderParts();
+    const btn = $<HTMLElement>('#bb-out-tab').querySelector('#bb-test');
+    if (btn) btn.textContent = '自動測試';
+    const m = $<HTMLElement>('#bb-out-tab').querySelector('#bb-test-msg');
+    if (m) m.innerHTML = text;
+    $<HTMLElement>('#bb-out-tab').querySelectorAll('.cell.cur').forEach((c) => c.classList.remove('cur'));
+  }
+  function runTest() {
+    const d = derive(b);
+    if (!d.ok) return;
+    const k = d.switches.length;
+    if (k < 2 || k > 5) return;
+    const L = layoutFor(k), order: number[] = [];
+    for (let l = 0; l < L.layers; l++) for (let r = 0; r < L.rows; r++) for (let c = 0; c < L.cols; c++) order.push(cellMinterm(L, l, r, c));
+    testSaved = b.parts.filter((p) => p.type === 'DIP' || p.type === 'SW').map((p) => ({ id: p.id, bits: p.bits, v: p.v }));
+    testing = true;
+    const box = $<HTMLElement>('#bb-out-tab');
+    box.querySelectorAll('.bb-km .cell').forEach((c) => c.classList.remove('t-ok', 't-bad', 'cur'));
+    const btn = box.querySelector('#bb-test');
+    if (btn) btn.textContent = '停止測試';
+    const msgEl = box.querySelector('#bb-test-msg');
+    let i = 0, bad = 0;
+    const step = () => {
+      if (!testing) return;
+      if (i >= order.length) {
+        stopTest(bad ? `<span class="bad">測試完成：${bad} 格不對（紅框）</span>` : `<span class="ok">測試完成：${order.length} 格全部正確</span>`);
+        return;
+      }
+      const m = order[i++];
+      if (!tryCell(m)) bad++;
+      if (msgEl) msgEl.textContent = `測試中 ${i} / ${order.length}：${d.switches.map((x, j) => `${x.label}=${(m >> (k - 1 - j)) & 1}`).join(' ')}`;
+      testTimer = window.setTimeout(step, reduced() ? 60 : 420);
+    };
+    step();
+  }
+  svg.addEventListener('pointerdown', () => { if (testing) stopTest('已停止測試（板子被操作）'); }, true);
 
   // ---- 範例 ----
   $('#bb-demo').addEventListener('click', () => {
