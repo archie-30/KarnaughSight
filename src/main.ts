@@ -75,6 +75,7 @@ function shell() {
     </nav>
     <span class="chip ver" title="目前版本">v${__APP_VERSION__}</span>
     <button id="reset-layout" class="btn" title="把所有區塊放回預設位置">恢復預設版面</button>
+    <button id="reset-wire" class="btn" title="右欄寬度回預設，畫面縮放到看得到全部" hidden>恢復預設版面</button>
     <button id="undo" class="icon-btn" title="上一步（Ctrl+Z）" aria-label="上一步" disabled>${ICON_UNDO}</button>
     <button id="redo" class="icon-btn" title="下一步（Ctrl+Y）" aria-label="下一步" disabled>${ICON_REDO}</button>
     <div class="tb-menu-wrap">
@@ -587,6 +588,7 @@ shell();
     });
     placeInk(true);
     $('#reset-layout').hidden = i === 1;
+    $('#reset-wire').hidden = i === 0;
     view = i;
     if (i === 0) syncSeg(state.vars.length, true);
     else wireApi?.syncHist();
@@ -611,6 +613,7 @@ shell();
     },
   });
   wireApi = ws;
+  $('#reset-wire').addEventListener('click', () => ws.resetLayout());
   // 「放到麵包板」：先切到接線頁，下一格再排線（排線可能要零點幾秒，先讓畫面換過去）
   document.addEventListener('click', (e) => {
     if ((e.target as Element).closest?.('#diff-chip')) { diffMarks = null; applyDiff(); return; }

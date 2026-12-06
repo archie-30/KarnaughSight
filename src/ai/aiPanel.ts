@@ -52,9 +52,11 @@ function ensure(): HTMLElement {
   q('#ai-reset').addEventListener('click', () => { if (!cur || gen) return; cur.msgs = []; cur.shown = []; cur.suggest = []; begin(cur); });
   q('#ai-stop').addEventListener('click', () => gen?.ac.abort());
   const inp = q<HTMLTextAreaElement>('#ai-in');
-  inp.addEventListener('input', () => { inp.style.height = 'auto'; inp.style.height = `${Math.min(inp.scrollHeight, 120)}px`; syncDock(); });
+  // 輸入框隨內容長高，最多 5 行，超過才出現捲軸
+  const grow = () => { inp.style.height = 'auto'; const max = 5 * 20 + 18; inp.style.height = `${Math.min(inp.scrollHeight + 2, max)}px`; inp.style.overflowY = inp.scrollHeight + 2 > max ? 'auto' : 'hidden'; };
+  inp.addEventListener('input', () => { grow(); syncDock(); });
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); q<HTMLFormElement>('#ai-ask').requestSubmit(); } });
-  q('#ai-ask').addEventListener('submit', (e) => { e.preventDefault(); const t = inp.value.trim(); if (!t || gen || !cur) return; inp.value = ''; inp.style.height = 'auto'; ask(cur, t); });
+  q('#ai-ask').addEventListener('submit', (e) => { e.preventDefault(); const t = inp.value.trim(); if (!t || gen || !cur) return; inp.value = ''; grow(); ask(cur, t); });
   q('#ai-sugg').addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLButtonElement>('[data-q]'); if (b && cur && !gen) ask(cur, b.dataset.q!); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && el?.classList.contains('in') && !document.querySelector('dialog[open]')) close(); });
   return el;
