@@ -639,6 +639,16 @@ html { scrollbar-gutter: stable; } /* 開關彈窗時捲軸消失不會讓畫面
 .body { transition: margin-left 240ms cubic-bezier(0.23, 1, 0.32, 1); }
 html.ai-open .body { margin-left: var(--ai-w); }
 @media (max-width: 900px) { html.ai-open .body { margin-left: 0; } }
+/* 側欄打開時頁面左邊留白跟右欄間距一樣（--gap），不要再多 28px */
+.main { transition: padding-left 240ms cubic-bezier(0.23, 1, 0.32, 1); }
+@media (min-width: 901px) { html.ai-open .main { padding-left: var(--gap); } }
+html.ai-sizing .body, html.ai-sizing .ai-side, html.ai-sizing .main { transition: none; }
+html.ai-sizing { cursor: col-resize; user-select: none; }
+.ai-grip { position: absolute; top: 0; bottom: 0; right: -5px; width: 10px; cursor: col-resize; z-index: 2; touch-action: none; }
+.ai-grip::after { content: ""; position: absolute; left: 4px; top: 12px; bottom: 12px; width: 2px; border-radius: 1px; background: var(--accent); opacity: 0; transition: opacity 140ms var(--out); }
+.ai-grip:hover::after, .ai-grip:focus-visible::after, html.ai-sizing .ai-grip::after { opacity: 1; }
+.ai-grip:focus-visible { outline: none; }
+@media (max-width: 900px) { .ai-grip, #ai-wreset { display: none; } }
 .ai-side { position: fixed; left: 0; top: 48px; bottom: 0; z-index: 20; width: min(var(--ai-w), 92vw); display: flex; flex-direction: column; background: var(--card); border-right: 1px solid var(--stroke-strong); transform: translateX(-102%); visibility: hidden; transition: transform 240ms cubic-bezier(0.23, 1, 0.32, 1), visibility 0s linear 240ms; }
 .ai-side.in { transform: none; visibility: visible; transition: transform 240ms cubic-bezier(0.23, 1, 0.32, 1), visibility 0s; }
 .ai-head { display: flex; align-items: center; gap: 4px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--stroke); }
@@ -692,7 +702,7 @@ html.ai-open .body { margin-left: var(--ai-w); }
 .b1 .lit path { stroke: var(--accent); stroke-dasharray: 100 100; stroke-dashoffset: 100; }
 .b1 .pins path { stroke: #c8c8c8; }
 .b1 .pino path { stroke: var(--accent); stroke-opacity: 0; }
-.b1 .body { fill: var(--card); stroke: #616161; stroke-width: 1.6; }
+.b1 .cbody { fill: var(--card); stroke: #616161; stroke-width: 1.6; }
 .b1 .core { fill: #cfe4fa; fill-opacity: 0; transform-box: fill-box; transform-origin: center; }
 .b1 .lbl { font: 600 11px var(--mono); fill: #616161; fill-opacity: .6; text-anchor: middle; }
 .b1.still .lit path { stroke-dashoffset: 0; } .b1.still .tmo circle, .b1.still .core { fill-opacity: 1; } .b1.still .pino path { stroke-opacity: 1; }

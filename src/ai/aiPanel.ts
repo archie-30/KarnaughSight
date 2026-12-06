@@ -12,6 +12,7 @@ import { chat, detect, FAST, isLoaded, pickModels, splitSuggest, toHtml, type Ch
 const X = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="m4.1 3.2 3.9 3.9 3.9-3.9.9.9L8.9 8l3.9 3.9-.9.9L8 8.9l-3.9 3.9-.9-.9L7.1 8 3.2 4.1z"/></svg>';
 const SEND = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M2 2.5 14.5 8 2 13.5l1.6-5.5zm2.6 4.7-.8 2.6L10.6 8z"/></svg>';
 const RESET = '<svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M8 2.5a5.5 5.5 0 1 1-5.4 6.6l1.3-.3A4.2 4.2 0 1 0 5 4.8L6.6 6.4H2.4V2.2L4 3.8A5.5 5.5 0 0 1 8 2.5z"/></svg>';
+const WRESET = '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3v10M13.5 3v10M5 8h6M7 6 5 8l2 2M9 6l2 2-2 2"/></svg>';
 const CMD = 'setx OLLAMA_ORIGINS "https://archie-30.github.io"';
 
 interface Shown { role: 'user' | 'assistant'; text: string; err?: boolean; secs?: string }
@@ -37,6 +38,7 @@ function ensure(): HTMLElement {
   el.setAttribute('aria-label', 'AI 對話');
   el.innerHTML = `
     <div class="ai-head"><div class="ai-ht"><b id="ai-title">AI 解說</b><small id="ai-model"></small></div>
+      <button class="icon-btn" id="ai-wreset" title="側欄寬度回預設" aria-label="側欄寬度回預設" hidden>${WRESET}</button>
       <button class="icon-btn" id="ai-reset" title="清除這段對話，重新解說" aria-label="重新解說">${RESET}</button>
       <button class="icon-btn" id="ai-close" title="關閉（Esc）" aria-label="關閉">${X}</button></div>
     <div class="ai-log" id="ai-log" aria-live="polite"></div>
@@ -47,9 +49,24 @@ function ensure(): HTMLElement {
         <button class="ai-send" id="ai-send" type="submit" title="送出（Enter）" aria-label="送出">${SEND}</button>
         <button class="btn subtle ai-stop" id="ai-stop" type="button" hidden>停止</button></form>
       <p class="ai-foot">由你電腦上的 Ollama 產生，僅供參考；化簡、電路、模擬以程式計算為準。</p>
-    </div>`;
+    </div>
+    <div class="ai-grip" id="ai-grip" role="separator" aria-orientation="vertical" aria-label="拖曳調整側欄寬度" tabindex="0" title="拖曳調整寬度（雙擊恢復預設）"></div>`;
   document.body.appendChild(el);
   q('#ai-close').addEventListener('click', close);
+  // 側欄寬度：拖右緣調整，雙擊或按鈕恢復預設（不存起來）
+  const grip = q<HTMLElement>('#ai-grip'), wr = q<HTMLButtonElement>('#ai-wreset');
+  grip.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    const sx = e.clientX, w0 = aiW;
+    grip.setPointerCapture(e.pointerId);
+    document.documentElement.classList.add('ai-sizing');
+    const mv = (ev: PointerEvent) => setAiW(w0 + ev.clientX - sx, false);
+    const up = () => { document.documentElement.classList.remove('ai-sizing'); grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); };
+    grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+  });
+  grip.addEventListener('dblclick', () => setAiW(AI_W, true));
+  grip.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setAiW(aiW + (e.key === 'ArrowRight' ? 20 : -20), true); } });
+  wr.addEventListener('click', () => setAiW(AI_W, true));
   q('#ai-reset').addEventListener('click', () => { if (!cur || gen) return; cur.msgs = []; cur.shown = []; cur.suggest = []; begin(cur); });
   q('#ai-stop').addEventListener('click', () => gen?.ac.abort());
   const inp = q<HTMLTextAreaElement>('#ai-in');
@@ -61,6 +78,21 @@ function ensure(): HTMLElement {
   q('#ai-sugg').addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLButtonElement>('[data-q]'); if (b && cur && !gen) ask(cur, b.dataset.q!); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && el?.classList.contains('in') && !document.querySelector('dialog[open]')) close(); });
   return el;
+}
+
+const AI_W = 400;
+let aiW = AI_W;
+function setAiW(w: number, animate: boolean) {
+  const max = Math.max(340, Math.min(760, innerWidth - 520));
+  aiW = Math.round(Math.min(max, Math.max(320, w)));
+  const root = document.documentElement;
+  if (!animate) root.classList.add('ai-sizing');
+  root.style.setProperty('--ai-w', `${aiW}px`);
+  if (animate) root.classList.remove('ai-sizing');
+  const wr = q<HTMLButtonElement>('#ai-wreset');
+  const off = aiW !== AI_W;
+  if (off && wr.hidden) { wr.hidden = false; if (!matchMedia('(prefers-reduced-motion: reduce)').matches) wr.animate([{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'cubic-bezier(0.1, 0.9, 0.2, 1)' }); }
+  else if (!off && !wr.hidden) wr.hidden = true;
 }
 
 function close() {
@@ -200,7 +232,7 @@ const B1 = `<svg class="b1" viewBox="0 0 220 120" aria-hidden="true">
   <g class="tmo"><circle cx="16" cy="24" r="3"/><circle cx="16" cy="60" r="3"/><circle cx="16" cy="96" r="3"/></g>
   <g class="pins">${[45, 60, 75].map((y) => `<path d="M112 ${y}H120"/>`).join('')}${[135, 150, 165].map((x) => `<path d="M${x} 30V22"/>`).join('')}${[45, 60, 75].map((y) => `<path d="M180 ${y}H188"/>`).join('')}${[165, 150, 135].map((x) => `<path d="M${x} 90V98"/>`).join('')}</g>
   <g class="pino">${[45, 60, 75].map((y) => `<path d="M112 ${y}H120"/>`).join('')}${[135, 150, 165].map((x) => `<path d="M${x} 30V22"/>`).join('')}${[45, 60, 75].map((y) => `<path d="M180 ${y}H188"/>`).join('')}${[165, 150, 135].map((x) => `<path d="M${x} 90V98"/>`).join('')}</g>
-  <rect class="body" x="120" y="30" width="60" height="60" rx="6"/><rect class="core" x="134" y="44" width="32" height="32" rx="3"/>
+  <rect class="cbody" x="120" y="30" width="60" height="60" rx="6"/><rect class="core" x="134" y="44" width="32" height="32" rx="3"/>
   <text class="lbl" x="150" y="64">E4B</text></svg>`;
 const T = 3600; // 一圈 3.6 秒：0–2.4s 上電、2.4–2.9s 停住、2.9–3.2s 淡出、3.2–3.6s 空白
 function powerUp(svg: Element) {
