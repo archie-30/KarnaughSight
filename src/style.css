@@ -645,6 +645,7 @@ html { scrollbar-gutter: stable; } /* 開關彈窗時捲軸消失不會讓畫面
 .ai-modal .modal-card { height: min(620px, calc(100vh - 64px)); }
 .ai-bar { display: flex; align-items: center; gap: 10px; padding: 10px 20px; border-bottom: 1px solid var(--stroke); }
 .ai-seg { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; padding: 2px; border-radius: var(--r-ctl); background: var(--card-2); border: 1px solid var(--stroke); flex: none; }
+.ai-seg[hidden] { display: none; }
 .ai-seg button { position: relative; z-index: 1; border: 0; background: transparent; padding: 4px 14px; font: inherit; font-size: 13px; color: var(--text-2); border-radius: 4px; cursor: pointer; transition: color 140ms var(--out); }
 .ai-seg button.on { color: var(--text); font-weight: 600; }
 .ai-seg button:disabled { color: var(--text-3); cursor: not-allowed; }
