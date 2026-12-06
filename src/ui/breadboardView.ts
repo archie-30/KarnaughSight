@@ -40,7 +40,11 @@ const ITEMS: Item[] = [
   { type: 'RES', name: '電阻', sub: '220 Ω，LED 要串聯一顆', cat: '被動元件', kw: 'resistor 電阻' },
   { type: 'BAT', name: '電源供應器', sub: '5.00 V，紅＋ 黑－', cat: '電源', kw: 'power supply battery 電源 電池' },
 ];
-
+/** 麵包板也是零件：中型 30 欄、大型 63 欄（同 Tinkercad） */
+const BOARD_ITEMS = [
+  { cols: 30, name: '麵包板（中）', sub: '30 欄；拖到板上換尺寸，拖到下方加第 2 塊' },
+  { cols: 63, name: '麵包板（大）', sub: '63 欄；拖到板上換尺寸，拖到下方加第 2 塊' },
+];
 
 // 電阻色環（兩位有效數字 + 倍率 + 金）
 const BAND = ['#1a1a1a', '#7a4a21', '#d33', '#e8802a', '#e8c92a', '#2e9e5b', '#2f6fd8', '#8a4fd0', '#888', '#fff'];
@@ -957,11 +961,20 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     if (t === 'SW') return v(`<rect x="7" y="8" width="30" height="11" rx="1.5" fill="#4a4a4a"/><rect x="10" y="11" width="24" height="5" rx="1" fill="#222"/><rect x="10" y="10" width="11" height="7" rx="1" fill="#e0e0e0"/><path d="M12 19v5M22 19v5M32 19v5" stroke="#9e9e9e" stroke-width="1.4"/>`);
     return v(`<rect x="4" y="2" width="36" height="24" rx="2" fill="#d9d9d9" stroke="#bdbdbd"/><rect x="7" y="5" width="20" height="7" fill="#dfe8ea" stroke="#555" stroke-width=".8"/><rect x="7" y="14" width="20" height="7" fill="#dfe8ea" stroke="#555" stroke-width=".8"/><circle cx="33" cy="9" r="3.5" fill="#f2f2f2" stroke="#888" stroke-width=".8"/><circle cx="33" cy="18" r="3.5" fill="#f2f2f2" stroke="#888" stroke-width=".8"/><circle cx="16" cy="24" r="1.8" fill="#e53935"/><circle cx="21" cy="24" r="1.8" fill="#424242"/>`);
   };
+  const boardIcon = (n: number) => {
+    const w = n > 40 ? 40 : 28, x0 = 22 - w / 2;
+    let d = `<rect x="${x0}" y="4" width="${w}" height="20" rx="1.5" fill="#dedede" stroke="#c4c4c4" stroke-width=".8"/><rect x="${x0}" y="13" width="${w}" height="2" fill="#c9c9c9"/><path d="M${x0 + 2} 6.6h${w - 4}M${x0 + 2} 21.4h${w - 4}" stroke="#d33" stroke-width=".6"/>`;
+    for (let x = x0 + 2.5; x < x0 + w - 1; x += 2.6) for (const y of [8.5, 10.5, 17.5, 19.5]) d += `<rect x="${x}" y="${y}" width="1" height="1" fill="#555"/>`;
+    return `<svg viewBox="0 0 44 28" width="44" height="28">${d}</svg>`;
+  };
   function renderList() {
     const q = search.value.trim().toLowerCase();
     const items = ITEMS.filter((i) => !q || `${i.name} ${i.sub} ${i.cat} ${i.kw}`.toLowerCase().includes(q));
     let cat = '', s = '';
-    items.forEach((i, idx) => {
+    const boards = BOARD_ITEMS.filter((i) => !q || `${i.name} ${i.sub} 麵包板 breadboard board`.toLowerCase().includes(q));
+    if (boards.length) s += `<div class="bb-cat">麵包板</div>` + boards.map((i, idx) => `<button class="bb-item" data-board="${i.cols}" style="--i:${idx}"><span class="bb-ico">${boardIcon(i.cols)}</span><span class="bb-it"><b>${i.name}</b><small>${i.sub}</small></span></button>`).join('');
+    items.forEach((i, idx0) => {
+      const idx = idx0 + boards.length;
       if (i.cat !== cat) { cat = i.cat; s += `<div class="bb-cat">${cat}</div>`; }
       s += `<button class="bb-item" data-type="${i.type}" style="--i:${idx}"><span class="bb-ico">${icon(i.type)}</span><span class="bb-it"><b>${i.name}</b><small>${i.sub}</small></span></button>`;
     });
@@ -983,6 +996,59 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     b.parts.push(p);
     return p;
   }
+  // 麵包板零件：拖的時候顯示板子外框；放在現有板子上 → 換尺寸，放在下方 → 加第 2 塊
+  const boardW = (n: number) => (n - 1) * P + 56;
+  /** 板上有沒有東西用到第 n 欄（含）以後 → 換成 n 欄會放不下 */
+  const usesColFrom = (n: number) => {
+    const col = (h: string) => { const m = /^(?:s\d-|r\d-)(\d+)/.exec(h); return m ? +m[1] : -1; };
+    for (const w of b.wires) for (const e of [w.a, w.b]) if ('h' in e && col(e.h) >= n) return true;
+    for (const hs of insertedHoles(b).values()) for (const h of hs) if (h && col(h) >= n) return true;
+    return false;
+  };
+  function dropBoard(n: number, wy: number | null) {
+    const name = n > 40 ? '大' : '中';
+    const below = wy !== null && wy > WORLD_H + 6;
+    if (below) {
+      if (BOARDS >= 2) { say('最多兩塊麵包板'); return; }
+      useCols(Math.max(COLS, n), 2);
+      say(n < COLS ? `已在下方加第 2 塊（兩塊同寬，跟著用 ${COLS} 欄）` : `已在下方加第 2 塊${name}型麵包板`);
+    } else {
+      if (n === COLS) { say(`已經是${name}型麵包板`); return; }
+      if (n < COLS && usesColFrom(n)) { say(`第 ${n + 1} 欄以後還有零件或跳線，先移開才能換成${name}型`); return; }
+      useCols(n, BOARDS);
+      say(`已換成${name}型麵包板（${n} 欄）`);
+    }
+    renderParts();
+    renderOut();
+    animView(fitTarget());
+  }
+  list.addEventListener('pointerdown', (e) => {
+    const bi = (e.target as Element).closest<HTMLElement>('[data-board]');
+    if (!bi) return;
+    e.preventDefault();
+    if (running) { say('模擬中不能換麵包板，先停止模擬'); return; }
+    const n = Number(bi.dataset.board);
+    bi.setPointerCapture(e.pointerId);
+    const sx = e.clientX, sy = e.clientY;
+    let moved = false;
+    const ghost = (ev: PointerEvent) => {
+      const w = toWorld(ev.clientX, ev.clientY);
+      const below = w.y > WORLD_H + 6 && BOARDS < 2;
+      const W = boardW(below ? Math.max(COLS, n) : n); // 兩塊板同寬
+      // 放在下方時外框對齊第 2 塊的位置；否則對齊目前板子（換尺寸預覽）
+      const x = BX - 28, y = below ? BOARD_DY + 5 : 5, h = below ? 269 : WORLD_H - 3;
+      gTmp.innerHTML = inCanvas(ev) ? `<rect class="bb-bghost${below ? ' add' : ''}" x="${x}" y="${y}" width="${W}" height="${h}" rx="2"/>` : '';
+    };
+    const mv = (ev: PointerEvent) => { if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 4) moved = true; if (moved) ghost(ev); };
+    const up = (ev: PointerEvent) => {
+      bi.removeEventListener('pointermove', mv); bi.removeEventListener('pointerup', up); bi.removeEventListener('pointercancel', up);
+      gTmp.innerHTML = '';
+      if (ev.type === 'pointercancel') return;
+      if (!moved) dropBoard(n, null); // 點一下：直接換尺寸
+      else if (inCanvas(ev)) dropBoard(n, toWorld(ev.clientX, ev.clientY).y);
+    };
+    bi.addEventListener('pointermove', mv); bi.addEventListener('pointerup', up); bi.addEventListener('pointercancel', up);
+  });
   list.addEventListener('pointerdown', (e) => {
     const it = (e.target as Element).closest<HTMLElement>('[data-type]');
     if (!it) return;
