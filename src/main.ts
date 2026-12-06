@@ -8,7 +8,7 @@ import { renderProcess } from './ui/processView';
 import { initBreadboard } from './ui/breadboardView';
 import { download, exportPng } from './ui/exportImage';
 import { rollText } from './ui/rollText';
-import { AI_ICON as ICON_AI, openAi } from './ai/aiPanel';
+import { AI_ICON as ICON_AI, modelBusy, modelChoice, openAi, switchModel, type ModelChoice } from './ai/aiPanel';
 import { circuitPrompt, FALLBACK, simplifyPrompt } from './ai/prompts';
 import { layoutFor } from './logic/kmap';
 import { applyLayout, DUR_SMOOTH, EASE_SMOOTH, initDrag, loadLayout, reduced } from './ui/dragLayout';
@@ -36,7 +36,7 @@ const ICON_ENTER = '<svg viewBox="0 0 16 16" width="16" height="16" fill="curren
 const ICON_INFO = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm0 1a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Zm-.5 4.5h1v4.5h-1V7Zm.5-2.7a.7.7 0 1 1 0 1.4.7.7 0 0 1 0-1.4Z"/></svg>';
 const ICON_UNDO = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6.3 2.8 2.1 7l4.2 4.2.9-.9L4.9 8H10a2.6 2.6 0 0 1 0 5.2H7v1.3h3A3.9 3.9 0 0 0 10 6.7H4.9l2.3-2.3z"/></svg>';
 const ICON_REDO = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="m9.7 2.8 4.2 4.2-4.2 4.2-.9-.9L11.1 8H6a2.6 2.6 0 0 0 0 5.2h3v1.3H6A3.9 3.9 0 0 1 6 6.7h5.1L8.8 4.4z"/></svg>';
-const ICON_MORE = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>';
+const ICON_GEAR = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M6.9 1.6h2.2l.4 1.8 1.2.7 1.7-.6 1.1 1.9-1.3 1.2v1.4l1.3 1.2-1.1 1.9-1.7-.6-1.2.7-.4 1.8H6.9l-.4-1.8-1.2-.7-1.7.6-1.1-1.9 1.3-1.2V7.4L2.5 6.2l1.1-1.9 1.7.6 1.2-.7z"/><circle cx="8" cy="8" r="2"/></svg>';
 
 
 const H = (t: string) => `<h2><span class="grip" role="button" tabindex="0" title="按住拖動調整位置（或用方向鍵）" aria-label="拖動「${t}」區塊調整位置"></span>${t}</h2>`;
@@ -78,8 +78,13 @@ function shell() {
     <button id="undo" class="icon-btn" title="上一步（Ctrl+Z）" aria-label="上一步" disabled>${ICON_UNDO}</button>
     <button id="redo" class="icon-btn" title="下一步（Ctrl+Y）" aria-label="下一步" disabled>${ICON_REDO}</button>
     <div class="tb-menu-wrap">
-      <button id="file-btn" class="icon-btn" title="檔案：匯出圖片、儲存或開啟專案" aria-label="檔案" aria-haspopup="menu" aria-expanded="false">${ICON_MORE}</button>
+      <button id="file-btn" class="icon-btn" title="設定：AI 模型、匯出圖片、儲存或開啟專案" aria-label="設定" aria-haspopup="menu" aria-expanded="false">${ICON_GEAR}</button>
       <div class="tb-menu" id="file-menu" role="menu">
+        <span class="tb-menu-h">AI 模型</span>
+        <button role="menuitemradio" data-model="fast" aria-checked="true">E4B<small>快速，預設</small></button>
+        <button role="menuitemradio" data-model="detail" aria-checked="false">26B<small>較準確，較慢</small></button>
+        <span class="tb-menu-st" id="model-st" aria-live="polite"></span>
+        <span class="tb-menu-sep"></span>
         <button role="menuitem" data-act="png">匯出圖片<small id="png-sub">目前頁面</small></button>
         <span class="tb-menu-sep"></span>
         <button role="menuitem" data-act="save">儲存專案檔</button>
@@ -624,10 +629,31 @@ shell();
   });
   // ---- 檔案選單：匯出圖片、儲存／開啟專案檔（只在按下時才讀寫，不自動保存） ----
   const fileBtn = $<HTMLButtonElement>('#file-btn'), fileMenu = $('#file-menu'), fileIn = $<HTMLInputElement>('#file-in');
+  const modelSt = $('#model-st');
+  const paintModel = () => fileMenu.querySelectorAll<HTMLElement>('[data-model]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.model === modelChoice())));
   const setMenu = (on: boolean) => {
+    if (!on && modelSt.dataset.busy) return; // 切換模型中，選單留著顯示進度
     fileMenu.classList.toggle('open', on); fileBtn.setAttribute('aria-expanded', String(on));
-    if (on) $('#png-sub').textContent = view === 1 ? '麵包板' : '邏輯閘電路';
+    if (on) { $('#png-sub').textContent = view === 1 ? '麵包板' : '邏輯閘電路'; paintModel(); modelSt.textContent = modelBusy() ? 'AI 回覆中，完成後才能切換模型' : ''; }
   };
+  fileMenu.addEventListener('click', async (e) => {
+    const mb = (e.target as Element).closest<HTMLElement>('[data-model]');
+    if (!mb) return;
+    e.stopPropagation();
+    const to = mb.dataset.model as ModelChoice;
+    if (to === modelChoice() || modelSt.dataset.busy) return;
+    if (modelBusy()) { modelSt.textContent = 'AI 正在回覆，等它完成或按「停止」後再切換'; modelSt.classList.add('warn'); return; }
+    modelSt.classList.remove('warn');
+    modelSt.dataset.busy = '1';
+    fileMenu.classList.add('busy');
+    const r = await switchModel(to, (t) => { if (t) modelSt.textContent = t; });
+    delete modelSt.dataset.busy;
+    fileMenu.classList.remove('busy');
+    paintModel();
+    modelSt.textContent = r.msg;
+    modelSt.classList.toggle('warn', !r.ok);
+    if (r.msg) toast(r.msg, !r.ok);
+  });
   fileBtn.addEventListener('click', (e) => { e.stopPropagation(); setMenu(!fileMenu.classList.contains('open')); });
   document.addEventListener('click', (e) => { if (!(e.target as Element).closest('.tb-menu-wrap')) setMenu(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });

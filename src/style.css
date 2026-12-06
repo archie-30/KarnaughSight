@@ -603,6 +603,18 @@ html { scrollbar-gutter: stable; } /* 開關彈窗時捲軸消失不會讓畫面
 .tb-menu button { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 32px; padding: 0 10px; border: 0; border-radius: 4px; background: transparent; font: 13px var(--font); color: var(--text); text-align: left; cursor: pointer; transition: background var(--t-fast) var(--out); }
 .tb-menu button:hover { background: var(--accent-soft); }
 .tb-menu small { color: var(--text-3); font-size: 12px; }
+.tb-menu { min-width: 240px; }
+.tb-menu-h { padding: 6px 10px 2px; font-size: 11px; font-weight: 600; color: var(--text-3); }
+.tb-menu [data-model] { justify-content: flex-start; }
+.tb-menu [data-model]::before { content: ""; flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--stroke-strong); box-sizing: border-box; transition: border-color 140ms var(--out), border-width 140ms var(--out); }
+.tb-menu [data-model][aria-checked="true"]::before { border: 4.5px solid var(--accent); }
+.tb-menu [data-model] small { margin-left: auto; }
+.tb-menu.busy [data-model] { opacity: .5; cursor: progress; }
+.tb-menu-st { min-height: 16px; padding: 2px 10px 4px; font-size: 11px; line-height: 16px; color: var(--text-2); } /* 預留高度，提示出現時選單不跳 */
+.tb-menu-st.warn { color: var(--err); }
+.tb-menu.busy .tb-menu-st::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--accent); vertical-align: 1px; animation: tb-st 1.2s cubic-bezier(0.33, 0, 0.67, 1) infinite; }
+@keyframes tb-st { 50% { opacity: .25; } }
+.ai-sw { color: var(--accent); font-weight: 600; }
 .tb-menu-sep { height: 1px; margin: 4px 6px; background: var(--stroke); }
 /* 提示訊息：底部中央，淡入上移 */
 .toast { position: fixed; left: 50%; bottom: 24px; z-index: 60; max-width: 80vw; padding: 8px 14px; border-radius: 6px; background: #2b2b2b; color: #fff; font-size: 13px; opacity: 0; transform: translate(-50%, 6px); pointer-events: none; transition: opacity 160ms var(--out), transform 160ms var(--out); }
@@ -726,7 +738,7 @@ html.ai-sizing { cursor: col-resize; user-select: none; }
 .ai-bus-t b { font-weight: 600; color: var(--text-2); }
 .ai-sugg { display: flex; flex-wrap: wrap; gap: 6px; }
 .ai-sugg:empty { display: none; }
-.ai-sl { width: 100%; font-size: 11px; color: var(--text-3); }
+.ai-sugg.off { opacity: .45; pointer-events: none; transition: opacity 160ms var(--out); }
 .ai-chip { border: 1px solid var(--stroke-strong); background: var(--card); border-radius: 14px; padding: 4px 10px; font: 12px var(--font); color: var(--text); cursor: pointer; text-align: left; transition: background-color 120ms var(--out), border-color 120ms var(--out), transform 120ms var(--out); animation: ai-msg-in 200ms cubic-bezier(0.23, 1, 0.32, 1) both; animation-delay: calc(var(--i) * 50ms); }
 .ai-chip:hover { background: var(--accent-soft); border-color: var(--accent); }
 .ai-chip:active { transform: scale(.97); }

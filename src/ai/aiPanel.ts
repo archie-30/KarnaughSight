@@ -7,7 +7,7 @@
  * - 生成中可以先在輸入框打字，回覆完才能送出。
  * 對話只存在記憶體，重新整理就清空（不寫 localStorage）。
  */
-import { chat, detect, FAST, isLoaded, pickModels, splitSuggest, toHtml, type ChatMsg, type Detect } from './ollama';
+import { chat, detect, FAST, DETAIL, isLoaded, loadedModels, pickModels, preload, unload, splitSuggest, toHtml, type ChatMsg, type Detect } from './ollama';
 
 export const AI_ICON = '<svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M7.2 1.5h1.6l.6 2.6a4 4 0 0 0 2.5 2.5l2.6.6v1.6l-2.6.6a4 4 0 0 0-2.5 2.5l-.6 2.6H7.2l-.6-2.6a4 4 0 0 0-2.5-2.5L1.5 8.8V7.2l2.6-.6a4 4 0 0 0 2.5-2.5z"/></svg>';
 const X = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="m4.1 3.2 3.9 3.9 3.9-3.9.9.9L8.9 8l3.9 3.9-.9.9L8 8.9l-3.9 3.9-.9-.9L7.1 8 3.2 4.1z"/></svg>';
@@ -26,6 +26,38 @@ let cur: Conv | null = null;
 let gen: { conv: Conv; ac: AbortController; phase: 'boot' | 'gen'; t0: number; wait: 'warm' | 'load'; chars: number; shown: boolean } | null = null;
 let found: Detect | null = null;
 let model = FAST;
+/* 模型設定：預設 E4B；可在右上「設定」換成 26B。筆電一次只跑一個模型，所以切換時先卸載舊的、再載入新的，期間不能提問 */
+export type ModelChoice = 'fast' | 'detail';
+let choice: ModelChoice = 'fast';
+let switching = '';
+export const modelChoice = () => choice;
+export const modelBusy = () => !!gen || booting;
+export const modelSwitching = () => !!switching;
+export async function switchModel(to: ModelChoice, onState: (text: string) => void): Promise<{ ok: boolean; msg: string }> {
+  if (gen || booting) return { ok: false, msg: 'AI 正在回覆，等它完成或按「停止」後再切換' };
+  if (switching) return { ok: false, msg: '正在切換模型，請稍等' };
+  if (to === choice) return { ok: true, msg: '' };
+  const say = (t: string) => { switching = t; onState(t); if (el) { setState(t ? `<span class="ai-sw">${t}</span>` : ''); syncDock(); } };
+  try {
+    say('正在連線 Ollama…');
+    const d = await detect();
+    if (!d.ok) return { ok: false, msg: '連不到你電腦上的 Ollama，先打開 Ollama 再切換' };
+    const m = pickModels(d.models);
+    const target = to === 'detail' ? m.detail : m.fast;
+    if (!target) return { ok: false, msg: `你電腦上沒有 ${to === 'detail' ? DETAIL : FAST}，請先用 ollama pull 下載` };
+    // 先把其他已載入的模型全部卸載，確定都關掉了才載入新的，避免兩個同時佔用顯示卡
+    for (const old of (await loadedModels()).filter((x) => x !== target)) { say(`正在關閉 ${old}…`); await unload(old); }
+    say(`正在載入 ${target}（${to === 'detail' ? '26B 較大，約 30 秒～1 分鐘' : '約 10–30 秒'}）…`);
+    const ok = await preload(target);
+    if (!ok) return { ok: false, msg: `載入 ${target} 失敗` };
+    choice = to; model = target; found = d;
+    if (el) q('#ai-model').textContent = model;
+    return { ok: true, msg: `已切換到 ${target}` };
+  } finally {
+    say('');
+    if (el?.classList.contains('in') && cur && !cur.shown.length) begin(cur);
+  }
+}
 let tick = 0;
 let booting = false; // 偵測 Ollama 中（還沒開始生成）也不能提問
 let el: HTMLElement | null = null;
@@ -70,14 +102,14 @@ function ensure(): HTMLElement {
   grip.addEventListener('dblclick', () => setAiW(AI_W, true));
   grip.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setAiW(aiW + (e.key === 'ArrowRight' ? 20 : -20), true); } });
   wr.addEventListener('click', () => setAiW(AI_W, true));
-  q('#ai-reset').addEventListener('click', () => { if (!cur || gen) return; cur.msgs = []; cur.shown = []; cur.suggest = []; begin(cur); });
+  q('#ai-reset').addEventListener('click', () => { if (!cur || gen || switching) return; cur.msgs = []; cur.shown = []; cur.suggest = []; begin(cur); });
   q('#ai-stop').addEventListener('click', () => gen?.ac.abort());
   const inp = q<HTMLTextAreaElement>('#ai-in');
   // 輸入框隨內容長高，最多 5 行，超過才出現捲軸
   const grow = () => { inp.style.height = 'auto'; const max = 5 * 20 + 18; inp.style.height = `${Math.min(inp.scrollHeight + 2, max)}px`; inp.style.overflowY = inp.scrollHeight + 2 > max ? 'auto' : 'hidden'; };
   inp.addEventListener('input', () => { grow(); syncDock(); });
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); q<HTMLFormElement>('#ai-ask').requestSubmit(); } });
-  q('#ai-ask').addEventListener('submit', (e) => { e.preventDefault(); const t = inp.value.trim(); if (!t || gen || !cur) return; inp.value = ''; grow(); ask(cur, t); });
+  q('#ai-ask').addEventListener('submit', (e) => { e.preventDefault(); const t = inp.value.trim(); if (!t || gen || switching || !cur) return; inp.value = ''; grow(); ask(cur, t); });
   // 滑過有標記的文字：板上對應的零件／線高亮
   const log0 = q<HTMLElement>('#ai-log');
   let hovRef = '';
@@ -91,7 +123,7 @@ function ensure(): HTMLElement {
     cur?.opts.onRef?.(ids ? ids.split(',') : null);
   });
   log0.addEventListener('pointerleave', () => { if (hovRef) { hovRef = ''; log0.querySelectorAll('.ai-ref.on').forEach((x) => x.classList.remove('on')); cur?.opts.onRef?.(null); } });
-  q('#ai-sugg').addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLButtonElement>('[data-q]'); if (b && cur && !gen) ask(cur, b.dataset.q!); });
+  q('#ai-sugg').addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLButtonElement>('[data-q]'); if (b && cur && !gen && !switching) ask(cur, b.dataset.q!); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && el?.classList.contains('in') && !document.querySelector('dialog[open]')) close(); });
   return el;
 }
@@ -132,7 +164,7 @@ export function openAi(key: string, title: string, intro: string, build: () => C
   void el!.offsetWidth;
   el!.classList.add('in');
   render();
-  if (!c.shown.length && !gen && !booting) begin(c);
+  if (!c.shown.length && !gen && !booting && !switching) begin(c);
   else if (!gen) q<HTMLTextAreaElement>('#ai-in').focus({ preventScroll: true });
 }
 
@@ -150,7 +182,7 @@ async function begin(c: Conv) {
   if (!found.ok) { c.shown = []; showHelp(found.reason); return; }
   const m = pickModels(found.models);
   if (!m.fast) { c.shown = []; showHelp('nomodel'); return; }
-  model = m.fast;
+  model = choice === 'detail' && m.detail ? m.detail : m.fast;
   q('#ai-model').textContent = model;
   c.msgs = c.build();
   run(c);
@@ -205,7 +237,7 @@ async function run(c: Conv) {
     reply.text = body + (ac.signal.aborted ? (body ? '\n\n（已停止）' : '（已停止）') : '');
     reply.secs = ((performance.now() - t0) / 1000).toFixed(1);
     c.msgs.push({ role: 'assistant', content: body });
-    c.suggest = (qs.length >= 2 ? qs : c.fallback).slice(0, 3);
+    c.suggest = (qs.length >= 2 ? qs : c.fallback).slice(0, 2);
   }
   // 還沒出字就結束（停止／出錯）：載入動畫照樣先退場，結果再淡入
   if (!me.shown) { reveal = reply; if (cur === c) await leaveStage(); }
@@ -466,11 +498,12 @@ function setState(html: string) {
 function syncDock() {
   const busy = !!gen || booting;
   const inp = q<HTMLTextAreaElement>('#ai-in');
-  inp.disabled = !found?.ok && !busy;
-  inp.placeholder = busy ? '可以先打字，AI 回覆完再送出…' : found?.ok ? '問 AI 關於這題的問題…' : '連上 Ollama 後才能提問';
+  inp.disabled = !!switching || (!found?.ok && !busy);
+  inp.placeholder = switching ? '正在切換模型，完成後才能提問…' : busy ? '可以先打字，AI 回覆完再送出…' : found?.ok ? '問 AI 關於這題的問題…' : '連上 Ollama 後才能提問';
   q<HTMLButtonElement>('#ai-send').hidden = busy;
-  q<HTMLButtonElement>('#ai-send').disabled = busy || !inp.value.trim() || !found?.ok;
+  q<HTMLButtonElement>('#ai-send').disabled = busy || !!switching || !inp.value.trim() || !found?.ok;
   q<HTMLButtonElement>('#ai-stop').hidden = !busy;
+  q<HTMLElement>('#ai-sugg').classList.toggle('off', !!switching);
   q<HTMLButtonElement>('#ai-reset').disabled = busy || !cur?.shown.length;
 }
 
@@ -532,8 +565,8 @@ function render(streaming = false) {
   log.scrollTop = log.scrollHeight;
   const sg = q<HTMLElement>('#ai-sugg');
   const qs = gen ? [] : cur.suggest;
-  sg.innerHTML = qs.length ? `<span class="ai-sl">你可以接著問</span>${qs.map((x, i) => `<button class="ai-chip" data-q="${esc(x)}" style="--i:${i}">${esc(x)}</button>`).join('')}` : '';
-  if (!gen && !booting) setState('');
+  sg.innerHTML = qs.length ? `${qs.slice(0, 2).map((x, i) => `<button class="ai-chip" data-q="${esc(x)}" style="--i:${i}">${esc(x)}</button>`).join('')}` : '';
+  if (!gen && !booting && !switching) setState('');
   syncDock();
   paintState();
 }

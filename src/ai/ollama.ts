@@ -45,6 +45,32 @@ export async function isLoaded(model: string): Promise<boolean | null> {
   } catch { return null; }
 }
 
+/** 目前載入在記憶體的模型 */
+export async function loadedModels(): Promise<string[]> {
+  try {
+    const r = await lfetch('/api/ps');
+    if (!r.ok) return [];
+    const j = (await r.json()) as { models?: { name: string }[] };
+    return (j.models ?? []).map((m) => m.name);
+  } catch { return []; }
+}
+/** 把模型從顯示卡／記憶體卸載（keep_alive 0），並等到真的卸掉（最多 20 秒） */
+export async function unload(model: string): Promise<void> {
+  try { await lfetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, keep_alive: 0 }) }); } catch { /* 沒開就算了 */ }
+  const t0 = performance.now();
+  while (performance.now() - t0 < 20000) {
+    if (!(await loadedModels()).includes(model)) return;
+    await new Promise((r) => setTimeout(r, 400));
+  }
+}
+/** 預先載入模型（不產生文字），回傳是否成功 */
+export async function preload(model: string): Promise<boolean> {
+  try {
+    const r = await lfetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, keep_alive: '10m' }) });
+    return r.ok;
+  } catch { return false; }
+}
+
 /** 從已安裝的模型挑出「快速」與「詳細」 */
 export function pickModels(models: string[]): { fast: string | null; detail: string | null } {
   const has = (m: string) => models.includes(m);
