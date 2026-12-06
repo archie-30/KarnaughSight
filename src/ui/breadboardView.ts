@@ -1,5 +1,5 @@
 import {
-  ALL_HOLES, BOARDS, BOARD_DY, holeName, netKey as netKeyOf, BX, COLS, GAP, setCols, P, WORLD_H, isRailCol, derive, holePos, IC_INFO, insertedHoles, insertion, isIC, pinDefs, pinPos, railHole, simulate, stripHole,
+  ALL_HOLES, BOARDS, BOARD_DY, holeName, netKey as netKeyOf, BX, COLS, GAP, setCols, P, WORLD_H, isRailCol, derive, holePos, IC_INFO, insertedHoles, insertion, isIC, pinDefs, pinPos, simulate, stripHole,
   type BWire, type Board, type End, type Hole, type LedState, type Part, type PartType,
 } from '../logic/breadboard';
 import { coverToString, minimize } from '../logic/qm';
@@ -139,7 +139,6 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
             <button class="bb-tb" id="bb-fit" title="縮放至全部（F）" aria-label="縮放至全部"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M2 2h4v1.3H3.3V6H2zm8 0h4v4h-1.3V3.3H10zM2 10h1.3v2.7H6V14H2zm10.7 0H14v4h-4v-1.3h2.7z"/></svg></button>
           </div>
           <div class="bb-grp">
-            <button class="btn subtle" id="bb-demo">放入範例</button>
             <button class="btn subtle" id="bb-clear">清空</button>
             <button class="bb-pill" id="bb-run" aria-pressed="false"><svg class="bb-play" viewBox="0 0 16 16" width="13" height="13"><path id="bb-run-ic" d="M4 2.2v11.6L13.6 8z"/></svg><span id="bb-run-t">模擬</span></button>
           </div>
@@ -219,7 +218,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     }
     const x0 = Math.min(...boxes.map((q) => q.x0)), x1 = Math.max(...boxes.map((q) => q.x1)), y0 = Math.min(...boxes.map((q) => q.y0)), y1 = Math.max(...boxes.map((q) => q.y1));
     // 麵包板約佔畫面 70% 寬，所有零件都要放得下；右上角讓出檢查器的位置，零件不會被蓋到
-    const boardW = (COLS - 1) * P + 56, IW = 260, IH = 230;
+    // 檢查器只在畫布夠寬或正顯示時才讓位（窄畫布若硬讓 260px，板子會被縮得很小）
+    const boardW = (COLS - 1) * P + 56, IW = r.width >= 760 || insp.classList.contains('in') ? 260 : 0, IH = 230;
     let k = Math.min((r.width * 0.7) / boardW, (r.width * 0.96) / (x1 - x0), (r.height * 0.88) / (y1 - y0));
     for (let i = 0; i < 40; i++, k *= 0.97) {
       let x = (r.width - (x1 - x0) * k) / 2 - x0 * k;
@@ -239,6 +239,14 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     applyView();
     renderSelBar();
   }
+  // 畫布大小改變（AI 側欄開關、右欄拖寬、視窗縮放）：保持畫面中心不動，板子不會偏到一邊
+  let lastW = 0, lastH = 0;
+  new ResizeObserver(() => {
+    const r = svg.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    if (fitted && lastW) { view.x += (r.width - lastW) / 2; view.y += (r.height - lastH) / 2; applyView(); renderSelBar(); }
+    lastW = r.width; lastH = r.height;
+  }).observe(svg);
   const zoomAt = (f: number, sx: number, sy: number) => {
     const w = toWorld(sx, sy);
     view.k = Math.max(0.5, Math.min(7, view.k * f));
@@ -462,7 +470,7 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     dis('#bb-del', busy || !sel || running);
     dis('#bb-rot', busy || sel?.k !== 'part' || running);
     dis('#bb-col', false); // 接線前就能先選顏色
-    for (const id of ['#bb-fit', '#bb-demo', '#bb-clear', '#bb-run']) dis(id, busy);
+    for (const id of ['#bb-fit', '#bb-clear', '#bb-run']) dis(id, busy);
     const c = busy ? wireColor : sel?.k === 'wire' ? b.wires.find((w) => w.id === sel!.id)?.color ?? wireColor : wireColor;
     $<HTMLElement>('#bb-colsw').style.background = c;
     if (bar.querySelector<HTMLButtonElement>('#bb-col')!.disabled) setColPop(false);
@@ -959,7 +967,27 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     if (running && wiring) cancelWire();
     renderParts();
   });
-  $('#bb-clear').addEventListener('click', () => { b.parts = []; b.wires = []; sel = null; useCols(30); renderParts(); renderOut(); say('已清空，可按 Ctrl+Z 復原'); });
+  // 清空：線先淡出，零件由右往左依序縮小淡出（加速，共約 0.3 秒），再真的清掉
+  let clearing = false;
+  $('#bb-clear').addEventListener('click', async () => {
+    if (clearing) return;
+    const doIt = () => { b.parts = []; b.wires = []; sel = null; useCols(30); renderParts(); renderOut(); say('已清空，可按 Ctrl+Z 復原'); };
+    const ws = [...gWires.children] as SVGElement[], ps = [...gParts.querySelectorAll<SVGGElement>('[data-part]')];
+    if (reduced() || (!ws.length && !ps.length)) { doIt(); return; }
+    clearing = true;
+    insp.classList.remove('in');
+    const acc = 'cubic-bezier(0.9, 0.1, 1, 0.2)';
+    const anims: Animation[] = ws.map((w) => w.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: acc, fill: 'forwards' }));
+    ps.sort((m, n) => n.getBoundingClientRect().left - m.getBoundingClientRect().left).forEach((g, i) => {
+      const t = { duration: 160, delay: 60 + Math.min(i * 18, 140), easing: acc, fill: 'forwards' as const };
+      anims.push(g.animate([{ opacity: 1 }, { opacity: 0 }], t));
+      const art = g.querySelector<SVGElement>('.bb-art');
+      if (art) { art.style.transformBox = 'fill-box'; art.style.transformOrigin = 'center'; art.animate([{ transform: 'none' }, { transform: 'scale(.92)' }], t); }
+    });
+    await Promise.all(anims.map((x) => x.finished.catch(() => {})));
+    clearing = false;
+    doIt();
+  });
 
   // ---- 零件面板 ----
   const list = $<HTMLElement>('#bb-list'), search = $<HTMLInputElement>('#bb-search');
@@ -1327,61 +1355,6 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
   }
   svg.addEventListener('pointerdown', () => { if (testing) stopTest('已停止測試（板子被操作）'); }, true);
 
-  // ---- 範例 ----
-  $('#bb-demo').addEventListener('click', () => {
-    b.parts = []; b.wires = []; sel = null; useCols(30);
-    const at = (h: Hole) => holePos(h);
-    const mk = (type: PartType, h: Hole | { x: number; y: number }, extra: Partial<Part> = {}) => {
-      const q = typeof h === 'string' ? at(h) : h;
-      const p: Part = { id: nid++, type, x: q.x, y: q.y, rot: 0, ...extra };
-      b.parts.push(p);
-      return p;
-    };
-    // 照 Tinkercad 範本：F = A·B + A'·C。三顆 IC 一列跨溝槽，DIP 開關上排插＋軌、下排插 i 列；
-    // 跳線只走水平／垂直、貼平在板上、互不交叉；紅＝＋5V、黑＝接地，每個訊號一種顏色
-    const C = (n: number) => n - 1; // 板上印的欄號（1 起算）→ 程式欄號
-    mk('DIP', railHole(1, C(1)), { bits: 0 });
-    for (const [t, c0] of [['7404', 5], ['7408', 13], ['7432', 21]] as const) mk(t, stripHole(0, C(c0), 4));
-    const psu = mk('BAT', { x: BX - 125, y: 200 });
-    const led = mk('LED', { x: BX + C(24) * P, y: -35 }, { label: 'F', color: LED_COLORS[0] });
-    mk('RES', { x: BX + C(25) * P, y: -35 }, { ohms: 220, rot: 90 }); // 上端碰 LED 陰極、下端插上方 − 軌
-    const W = (x: End, y: End, color: string, extra: Partial<BWire> = {}) => b.wires.push({ id: nid++, a: x, b: y, color, ...extra });
-    const H = (h: Hole): End => ({ h });
-    const top = (c: number, row: string) => H(stripHole(0, C(c), 'jihgf'.indexOf(row)));
-    const bot = (c: number, row: string) => H(stripHole(1, C(c), 'edcba'.indexOf(row)));
-    const rail = (k: number, c: number) => H(railHole(k, C(c)));
-    const [BLK, RED, ORG, YEL, GRN, CYA, BLU, PUR, PNK] = WIRE_COLORS;
-    // 電源供應器 → 下方電源軌（粗線，先往下再往右）
-    const pp = pinPos(psu, 0), pm = pinPos(psu, 1);
-    W({ p: psu.id, n: 0 }, rail(3, 1), RED, { thick: true, pts: [{ x: pp.x, y: holePos(railHole(3, 0)).y }] });
-    W({ p: psu.id, n: 1 }, rail(2, 1), BLK, { thick: true, pts: [{ x: pm.x, y: holePos(railHole(2, 0)).y }] });
-    // 下方電源軌 → 上方電源軌（電源軌上下各自獨立）
-    W(rail(2, 29), rail(0, 29), BLK);
-    W(rail(3, 30), rail(1, 30), RED);
-    // IC 電源：VCC（第 14 腳，j 列）接＋，GND（第 7 腳，a 列）接 −
-    for (const c of [5, 13, 21]) W(rail(1, c), top(c, 'j'), RED);
-    for (const c of [11, 19, 27]) W(bot(c, 'a'), rail(2, c), BLK);
-    // 上半部
-    W(top(1, 'h'), top(15, 'h'), ORG);   // A → AND 4A
-    W(top(2, 'g'), top(14, 'g'), YEL);   // B → AND 4B
-    W(top(16, 'g'), top(23, 'g'), PUR);  // AB（AND 4Y）→ OR 4A
-    W(top(20, 'h'), top(22, 'h'), PNK);  // A'C → OR 4B
-    // 跨溝槽
-    W(top(1, 'f'), bot(1, 'e'), ORG);    // A
-    W(top(3, 'f'), bot(3, 'e'), GRN);    // C
-    W(bot(20, 'e'), top(20, 'f'), PNK);  // A'C
-    // 下半部
-    W(bot(1, 'd'), bot(5, 'd'), ORG);    // A → NOT 1A
-    W(bot(6, 'c'), bot(16, 'c'), CYA);   // A'（NOT 1Y）→ AND 2A
-    W(bot(3, 'b'), bot(17, 'b'), GRN);   // C → AND 2B
-    W(bot(18, 'd'), bot(20, 'd'), PNK);  // A'C（AND 2Y）
-    // 輸出 F（OR 4Y）→ LED 陽極
-    W(top(24, 'j'), { p: led.id, n: 1 }, BLU);
-    freshPart = -1;
-    renderParts();
-    renderOut();
-    animView(fitTarget());
-  });
 
   renderParts();
   renderOut();
@@ -1470,7 +1443,8 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
     redo() { redo(); renderBar(); },
     syncHist: () => renderBar(),
     /** 接線頁的「恢復預設版面」：右欄寬度回預設、畫面縮放到看得到全部 */
-    resetLayout() { setPanelW(PANEL_W, true); animView(fitTarget()); },
+    // 先讓右欄寬度（與 AI 側欄的版面推移）跑完，再用最後的畫布大小算置中
+    resetLayout() { setPanelW(PANEL_W, true); window.setTimeout(() => animView(fitTarget()), reduced() ? 0 : 280); },
     refresh() {
       if (!fitted) fit();
       renderParts();
