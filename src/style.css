@@ -761,6 +761,9 @@ html.ai-sizing { cursor: col-resize; user-select: none; }
 .ai-send:active:not(:disabled) { transform: scale(.95); }
 .ai-stop { height: 36px; flex: none; }
 .ai-foot { margin: 0; font-size: 11px; line-height: 16px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 10px; border: 1px dashed var(--stroke-strong); border-radius: 8px; font-size: 13px; line-height: 1.6; color: var(--text-2, var(--text)); }
+.ai-note .btn { font-size: 12px; padding: 3px 10px; }
+.ai-note.new { animation: ai-msg-in 220ms cubic-bezier(0.23, 1, 0.32, 1) both; }
 .ai-help { font-size: 14px; line-height: 1.7; animation: ai-msg-in 220ms cubic-bezier(0.23, 1, 0.32, 1) both; }
 .ai-help ol { margin: 8px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
 .ai-help li { padding: 6px 8px; border-radius: 6px; }
@@ -772,7 +775,7 @@ html.ai-sizing { cursor: col-resize; user-select: none; }
 .ai-copied.on { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   .ai-side, .ai-side.in { transition: none; }
-  .ai-msg, .ai-chip, .ai-help { animation: none; }
+  .ai-msg, .ai-chip, .ai-help, .ai-note.new { animation: none; }
 }
 
 /* 捲軸：全站統一細捲軸（Fluent 風格）。平常 4px 細條、滑過變 6px 加深，軌道透明、無箭頭 */
