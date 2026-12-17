@@ -1402,9 +1402,9 @@ export function initBreadboard(root: HTMLElement, hooks: BbHooks) {
         burnt: d2.burnt,
         layout: desc.text,
       };
-      // 同一塊板子（零件與接線完全一樣）＋同樣的主畫面 → 開回同一段對話
+      // 麵包板入口只有一段對話；板子或主畫面改過（sig 不同）時，對話裡會提示可重新解說
       const sig = JSON.stringify([desc.text, info.rows, info.mainExpr]);
-      openAi(`board|${sig}`, '麵包板電路', `請解說我接的電路：${info.outputs[0]} = ${info.expr}`, () => boardPrompt(info, false), FALLBACK.board, {
+      openAi('board', sig, '麵包板電路', `請解說我接的電路：${info.outputs[0]} = ${info.expr}`, () => boardPrompt(info, false), FALLBACK.board, {
         refs: [...desc.refs.keys()],
         onRef: onAiRef,
         // 追問時板子若改過，把最新的零件與接線一起送給 AI

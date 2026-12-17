@@ -1,6 +1,7 @@
 /**
  * AI 對話側欄（左側）：
- * - 每個「AI 解說」按鈕對應一段對話；同一個欄位、同一題再按，直接打開原本的對話，不重問。
+ * - 三個「AI 解說」入口（化簡結果、邏輯閘電路、麵包板）各自保留一段對話；在別的入口問完再回來按，直接打開原本的對話，不重問。
+ *   題目改過時仍打開原本的對話，最後面多一張「題目已變更」卡片，按「解說新題目」才重新解說。
  * - 可以追問；AI 回覆中不能送出新問題（可按停止）。
  * - 每次回覆後給 3 個建議問題。
  * - 啟動中在對話區播大動畫（B1 走線上電）；第一個字到了動畫退場，回覆邊生成邊顯示，底部有跟著輸出節奏推進的資料匯流排。
@@ -19,7 +20,8 @@ const CMD = 'setx OLLAMA_ORIGINS "https://archie-30.github.io"';
 interface Shown { role: 'user' | 'assistant'; text: string; err?: boolean; secs?: string }
 /** 板上元件指向：refs＝這段對話可用的代號；onRef＝滑過文字時通知板子高亮；refresh＝追問時取最新的板子資料 */
 export interface AiOpts { refs?: string[]; onRef?: (ids: string[] | null) => void; refresh?: () => { text: string; refs: string[] } }
-interface Conv { key: string; title: string; intro: string; build: () => ChatMsg[]; fallback: string[]; msgs: ChatMsg[]; shown: Shown[]; suggest: string[]; opts: AiOpts; refs: Set<string>; lastLayout?: string }
+interface Prob { sig: string; title: string; intro: string; build: () => ChatMsg[]; opts: AiOpts }
+interface Conv { key: string; sig: string; title: string; intro: string; build: () => ChatMsg[]; fallback: string[]; msgs: ChatMsg[]; shown: Shown[]; suggest: string[]; opts: AiOpts; refs: Set<string>; lastLayout?: string; pend?: Prob; noteNew?: boolean }
 
 const convs = new Map<string, Conv>();
 let cur: Conv | null = null;
@@ -102,7 +104,8 @@ function ensure(): HTMLElement {
   grip.addEventListener('dblclick', () => setAiW(AI_W, true));
   grip.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setAiW(aiW + (e.key === 'ArrowRight' ? 20 : -20), true); } });
   wr.addEventListener('click', () => setAiW(AI_W, true));
-  q('#ai-reset').addEventListener('click', () => { if (!cur || gen || switching) return; cur.msgs = []; cur.shown = []; cur.suggest = []; begin(cur); });
+  q('#ai-reset').addEventListener('click', () => { if (cur) restart(cur); });
+  q('#ai-log').addEventListener('click', (e) => { if ((e.target as Element).closest('#ai-renew') && cur) restart(cur); });
   q('#ai-stop').addEventListener('click', () => gen?.ac.abort());
   const inp = q<HTMLTextAreaElement>('#ai-in');
   // 輸入框隨內容長高，最多 5 行，超過才出現捲軸
@@ -150,14 +153,23 @@ function close() {
 }
 
 /**
- * 打開某個欄位的 AI 對話。key 相同（同一個欄位、同一題）→ 回到原本的對話，不重新問。
+ * 打開某個入口的 AI 對話。key＝入口（simp／circ／board），每個入口只有一段對話：
+ * 再按一次（中間去別的入口問過也一樣）→ 打開原本的對話，不重新問。
+ * sig＝題目；題目跟對話開始時不同 → 對話照舊，最後面出現「題目已變更」卡片，由使用者決定要不要重新解說。
  * intro：顯示在對話裡的第一句（實際送給 AI 的是 build() 產生的完整資料）。
  */
-export function openAi(key: string, title: string, intro: string, build: () => ChatMsg[], fallback: string[], opts: AiOpts = {}) {
+export function openAi(key: string, sig: string, title: string, intro: string, build: () => ChatMsg[], fallback: string[], opts: AiOpts = {}) {
   ensure();
   let c = convs.get(key);
-  if (!c) { c = { key, title, intro, build, fallback, msgs: [], shown: [], suggest: [], opts, refs: new Set(opts.refs ?? []), lastLayout: opts.refresh ? opts.refresh().text : undefined }; convs.set(key, c); }
-  else if (opts.onRef) c.opts = { ...c.opts, onRef: opts.onRef };
+  const p: Prob = { sig, title, intro, build, opts };
+  if (!c) { c = { key, sig, title, intro, build, fallback, msgs: [], shown: [], suggest: [], opts, refs: new Set(opts.refs ?? []), lastLayout: opts.refresh ? opts.refresh().text : undefined }; convs.set(key, c); }
+  else if (!c.shown.length) adopt(c, p);
+  else {
+    if (opts.onRef) c.opts = { ...c.opts, onRef: opts.onRef };
+    const was = c.pend?.sig;
+    c.pend = sig === c.sig ? undefined : p;
+    c.noteNew = !!c.pend && c.pend.sig !== was;
+  }
   cur = c;
   q('#ai-title').textContent = title;
   document.documentElement.classList.add('ai-open');
@@ -166,6 +178,20 @@ export function openAi(key: string, title: string, intro: string, build: () => C
   render();
   if (!c.shown.length && !gen && !booting && !switching) begin(c);
   else if (!gen) q<HTMLTextAreaElement>('#ai-in').focus({ preventScroll: true });
+}
+
+/** 換成新題目（對話清空） */
+function adopt(c: Conv, p: Prob) {
+  Object.assign(c, { sig: p.sig, title: p.title, intro: p.intro, build: p.build, opts: p.opts, refs: new Set(p.opts.refs ?? []), lastLayout: p.opts.refresh ? p.opts.refresh().text : undefined, pend: undefined, noteNew: false });
+  c.msgs = []; c.shown = []; c.suggest = [];
+}
+
+/** 重新解說：有新題目就換成新題目，沒有就照原題重問 */
+function restart(c: Conv) {
+  if (gen || booting || switching) return;
+  if (c.pend) adopt(c, c.pend); else { c.msgs = []; c.shown = []; c.suggest = []; }
+  if (cur === c) q('#ai-title').textContent = c.title;
+  begin(c);
 }
 
 /** 第一次：偵測 Ollama → 送出題目資料 */
@@ -178,10 +204,10 @@ async function begin(c: Conv) {
   startTick();
   found = await detect();
   booting = false;
-  if (cur !== c) { stopTick(); c.shown = []; render(); return; }
-  if (!found.ok) { c.shown = []; showHelp(found.reason); return; }
+  // 偵測時切到別的入口：這段照樣繼續跑完（回來時就是完整的對話），輪到的那段等它結束再開始
+  if (!found.ok) { c.shown = []; bootConv = null; if (cur === c) showHelp(found.reason); else next(); return; }
   const m = pickModels(found.models);
-  if (!m.fast) { c.shown = []; showHelp('nomodel'); return; }
+  if (!m.fast) { c.shown = []; bootConv = null; if (cur === c) showHelp('nomodel'); else next(); return; }
   model = choice === 'detail' && m.detail ? m.detail : m.fast;
   q('#ai-model').textContent = model;
   c.msgs = c.build();
@@ -263,9 +289,15 @@ function finish() {
   stopFlow();
   render();
   reveal = null;
-  // 生成時切到了另一個還沒開始的對話 → 現在輪到它
-  if (cur && !cur.shown.length && el?.classList.contains('in')) { begin(cur); return; }
+  if (next()) return;
   if (el?.classList.contains('in')) q<HTMLTextAreaElement>('#ai-in').focus({ preventScroll: true });
+}
+
+/** 生成時切到了另一個還沒開始的對話 → 現在輪到它 */
+function next() {
+  if (cur && !cur.shown.length && el?.classList.contains('in') && !gen && !booting && !switching) { begin(cur); return true; }
+  if (cur) render();
+  return false;
 }
 
 /* ───────── 動畫 ─────────
@@ -553,7 +585,11 @@ function render(streaming = false) {
   }
   const had = box.childElementCount;
   const wasLive = box.querySelector('.ai-msg.live .ai-foot-l');
-  box.innerHTML = list.map((s, i) => bubble(s, i)).join('');
+  // 題目改過：對話照舊，最後面放一張卡片讓使用者決定要不要解說新題目
+  const pend = cur.pend;
+  const note = pend ? `<div class="ai-note${cur.noteNew ? ' new' : ''}"><span>${cur.key === 'board' ? '電路板已改過，追問時會附上最新的接線。' : `題目已改成 ${esc(pend.intro.replace(/^請解說[^：]*：/, ''))}，這段對話是原本的題目。`}</span><button class="btn subtle" id="ai-renew"${gen || booting || switching ? ' disabled' : ''}>${cur.key === 'board' ? '重新解說目前的電路' : '解說新題目'}</button></div>` : '';
+  cur.noteNew = false;
+  box.innerHTML = list.map((s, i) => bubble(s, i)).join('') + note;
   [...box.children].forEach((c, i) => {
     if ((reveal && list[i] === reveal) || (revealNext && list[i] === live)) revealLines(c as HTMLElement);
     else if (i < had) c.classList.add('seen');

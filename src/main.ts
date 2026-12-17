@@ -469,10 +469,10 @@ function bind() {
     const { vars, values } = state;
     const res = minimize(values, vars.length);
     const expr = coverToString(res.cover, vars, values);
-    // 同一個欄位＋同一題（變數與函數值相同）→ 開回同一段對話，不重問
+    // 每個入口一段對話；sig＝題目（變數與函數值），題目改過時對話裡會提示可解說新題目
     const sig = `${vars.join('')}:${values.join('')}`;
-    if (b.id === 'ai-simp') openAi(`simp|${sig}`, '化簡結果', `請解說化簡結果：F = ${expr}`, () => simplifyPrompt(vars, values, expr, false), FALLBACK.simp);
-    else openAi(`circ|${sig}`, '邏輯閘電路', `請解說這個電路：F = ${expr}`, () => circuitPrompt(vars, res.cover, expr, false), FALLBACK.circ);
+    if (b.id === 'ai-simp') openAi('simp', sig, '化簡結果', `請解說化簡結果：F = ${expr}`, () => simplifyPrompt(vars, values, expr, false), FALLBACK.simp);
+    else openAi('circ', sig, '邏輯閘電路', `請解說這個電路：F = ${expr}`, () => circuitPrompt(vars, res.cover, expr, false), FALLBACK.circ);
   });
   for (const id of ['#p-expr', '#p-res']) $(id).addEventListener('click', (e) => { if ((e.target as Element).closest('.proc-open')) openProc(); });
   function openProc() {
