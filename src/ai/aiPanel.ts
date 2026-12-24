@@ -8,7 +8,7 @@
  * - 生成中可以先在輸入框打字，回覆完才能送出。
  * 對話只存在記憶體，重新整理就清空（不寫 localStorage）。
  */
-import { chat, detect, FAST, DETAIL, isLoaded, loadedModels, pickModels, preload, unload, splitSuggest, toHtml, type ChatMsg, type Detect } from './ollama';
+import { chat, detect, unloadOnExit, FAST, DETAIL, isLoaded, loadedModels, pickModels, preload, unload, splitSuggest, toHtml, type ChatMsg, type Detect } from './ollama';
 
 export const AI_ICON = '<svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M7.2 1.5h1.6l.6 2.6a4 4 0 0 0 2.5 2.5l2.6.6v1.6l-2.6.6a4 4 0 0 0-2.5 2.5l-.6 2.6H7.2l-.6-2.6a4 4 0 0 0-2.5-2.5L1.5 8.8V7.2l2.6-.6a4 4 0 0 0 2.5-2.5z"/></svg>';
 const X = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="m4.1 3.2 3.9 3.9 3.9-3.9.9.9L8.9 8l3.9 3.9-.9.9L8 8.9l-3.9 3.9-.9-.9L7.1 8 3.2 4.1z"/></svg>';
@@ -25,7 +25,7 @@ interface Conv { key: string; sig: string; title: string; intro: string; build: 
 
 const convs = new Map<string, Conv>();
 let cur: Conv | null = null;
-let gen: { conv: Conv; ac: AbortController; phase: 'boot' | 'gen'; t0: number; wait: 'warm' | 'load'; chars: number; shown: boolean } | null = null;
+let gen: { conv: Conv; ac: AbortController; phase: 'boot' | 'gen'; t0: number; wait: 'warm' | 'load' | 'think'; chars: number; shown: boolean; think: number; t0w?: number } | null = null;
 let found: Detect | null = null;
 let model = FAST;
 /* 模型設定：預設 E4B；可在右上「設定」換成 26B。筆電一次只跑一個模型，所以切換時先卸載舊的、再載入新的，期間不能提問 */
@@ -56,6 +56,7 @@ export async function switchModel(to: ModelChoice, onState: (text: string) => vo
     for (const old of (await loadedModels()).filter((x) => x !== target)) { say(`正在關閉 ${old}…`); await unload(old); }
     say(`正在載入 ${target}（${to === 'detail' ? '26B 較大，約 30 秒～1 分鐘' : '約 10–30 秒'}）…`);
     swAc = new AbortController();
+    used.add(target);
     const ok = await preload(target, swAc.signal);
     if (swAc.signal.aborted) {
       swAc = null;
@@ -74,6 +75,9 @@ export async function switchModel(to: ModelChoice, onState: (text: string) => vo
     if (el?.classList.contains('in') && cur && !cur.shown.length) begin(cur);
   }
 }
+/* 這個網頁用過的模型：關掉網頁（或分頁）時請 Ollama 卸載，不佔記憶體 */
+const used = new Set<string>();
+addEventListener('pagehide', () => { if (used.size) unloadOnExit([...used]); });
 let tick = 0;
 let booting = false; // 偵測 Ollama 中（還沒開始生成）也不能提問
 let bootAc: AbortController | null = null; // 偵測中按「停止」
@@ -260,21 +264,27 @@ function ask(c: Conv, text: string) {
 async function run(c: Conv) {
   const ac = new AbortController();
   const t0 = performance.now();
-  gen = { conv: c, ac, phase: 'boot', t0, wait: 'warm', chars: 0, shown: false };
+  gen = { conv: c, ac, phase: 'boot', t0, wait: 'warm', chars: 0, shown: false, think: 0 };
   const me = gen;
   const reply: Shown = { role: 'assistant', text: '' };
   c.shown.push(reply);
   render();
   startTick();
   // 模型還沒載入（第一次用、或閒置被卸載）→ 啟動要 10–30 秒
+  used.add(model);
   const loaded = await isLoaded(model);
-  if (loaded === false) me.wait = 'load';
+  // 載入中：每 1.5 秒看一次 /api/ps，載好了就改顯示「讀取題目」，不會一直停在「載入中」
+  let poll = 0;
+  if (loaded === false) {
+    me.wait = 'load';
+    poll = window.setInterval(async () => { if (me.wait === 'load' && (await isLoaded(model))) { me.wait = 'warm'; me.t0w = performance.now(); } }, 1500);
+  }
   try {
     await chat(model, c.msgs, (d) => {
       reply.text += d;
       me.chars = splitSuggest(reply.text).body.replace(/\s/g, '').length;
       if (me.phase === 'boot') { me.phase = 'gen'; startFlow(reply); void showReply(me); }
-    }, ac.signal);
+    }, ac.signal, (n) => { me.think += n; me.wait = 'think'; });
   } catch (e) {
     if (!ac.signal.aborted) {
       const msg = (e as Error).message || '';
@@ -283,6 +293,7 @@ async function run(c: Conv) {
       reply.text = `產生失敗：${msg}${/not found/i.test(msg) ? `\n這個模型還沒下載，可在 PowerShell 執行 \`ollama pull ${model}\`。` : ''}`;
     }
   }
+  window.clearInterval(poll);
   // 文字照穩定的速度顯示完（收到的比顯示的快時會加速追上），再收尾
   if (!reply.err && !ac.signal.aborted) await drain(reply);
   stopFlow();
@@ -384,6 +395,7 @@ const BOOT_TXT: Record<string, string[]> = {
   find: ['正在找你電腦上的 Ollama'],
   load: ['讀取模型檔', '載入至記憶體', '預熱模型'],
   warm: ['讀取題目', '準備回覆'],
+  think: ['模型正在思考'],
 };
 
 let stage: HTMLElement | null = null;
@@ -541,7 +553,8 @@ function paintState() {
   const sub = stage.querySelector<HTMLElement>('.ai-sub')!;
   const w = gen && gen.conv === cur ? gen.wait : 'find';
   const list = BOOT_TXT[w];
-  sub.innerHTML = `${w === 'load' ? '首次啟動約 10–30 秒 · ' : ''}<b>${secs}</b> 秒`;
+  const g = gen && gen.conv === cur ? gen : null;
+  sub.innerHTML = `${w === 'load' ? '首次啟動約 10–30 秒 · ' : w === 'think' && g ? `已想了 ${g.think} 字 · ` : w === 'warm' && g?.t0w ? '模型已載入 · ' : ''}<b>${secs}</b> 秒`;
   // 狀態文字每 2.5 秒換一句，300ms 淡出淡入
   const i = Math.floor((performance.now() - t0) / 2500) % list.length;
   const key = list[i];

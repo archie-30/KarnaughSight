@@ -67,6 +67,16 @@ export async function unload(model: string, maxMs = 20000): Promise<void> {
     await new Promise((r) => setTimeout(r, 400));
   }
 }
+/**
+ * 關掉網頁時卸載模型：頁面關閉後不能等回應，用 keepalive 送出就好。
+ * 不加 Content-Type（text/plain）→ 不需要 CORS 預檢，關閉時也送得出去；Ollama 照樣當 JSON 讀。
+ */
+export function unloadOnExit(models: string[]) {
+  for (const model of models) {
+    try { void lfetch('/api/generate', { method: 'POST', body: JSON.stringify({ model, keep_alive: 0 }), keepalive: true }).catch(() => {}); } catch { /* 沒開就算了 */ }
+  }
+}
+
 /** 預先載入模型（不產生文字），回傳是否成功 */
 export async function preload(model: string, signal?: AbortSignal): Promise<boolean> {
   try {
@@ -89,7 +99,7 @@ export interface ChatMsg { role: 'system' | 'user' | 'assistant'; content: strin
  * 串流對話（POST /api/chat，回應是一行一個 JSON）。
  * 只取 message.content；message.thinking（思考過程）不顯示。可用 signal 中斷。
  */
-export async function chat(model: string, messages: ChatMsg[], onDelta: (text: string) => void, signal: AbortSignal): Promise<void> {
+export async function chat(model: string, messages: ChatMsg[], onDelta: (text: string) => void, signal: AbortSignal, onThink?: (chars: number) => void): Promise<void> {
   const body = (think: boolean) => JSON.stringify({ model, messages, stream: true, ...(think ? { think: false } : {}), options: { num_ctx: 8192, temperature: 0.3 } });
   let r = await lfetch('/api/chat', { method: 'POST', body: body(true), signal });
   // 少數模型不接受 think 參數 → 拿掉再試一次
@@ -111,8 +121,10 @@ export async function chat(model: string, messages: ChatMsg[], onDelta: (text: s
       const line = buf.slice(0, i).trim();
       buf = buf.slice(i + 1);
       if (!line) continue;
-      const j = JSON.parse(line) as { message?: { content?: string }; error?: string; done?: boolean };
+      const j = JSON.parse(line) as { message?: { content?: string; thinking?: string }; error?: string; done?: boolean };
       if (j.error) throw new Error(j.error);
+      // 模型沒照 think:false 關掉思考：思考內容不顯示，但回報字數，畫面才不會像卡住
+      if (j.message?.thinking) onThink?.(j.message.thinking.length);
       if (j.message?.content) onDelta(j.message.content);
     }
   }
