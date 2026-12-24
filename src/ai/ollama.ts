@@ -21,9 +21,10 @@ async function lnaDenied(): Promise<boolean> {
 }
 
 /** 偵測 Ollama 與已安裝模型（GET /api/tags） */
-export async function detect(timeoutMs = 2500): Promise<Detect> {
+export async function detect(timeoutMs = 2500, stop?: AbortSignal): Promise<Detect> {
   const ac = new AbortController();
   const t = window.setTimeout(() => ac.abort(), timeoutMs);
+  stop?.addEventListener('abort', () => ac.abort(), { once: true });
   try {
     const r = await lfetch('/api/tags', { signal: ac.signal });
     if (!r.ok) return { ok: false, reason: 'offline' };
@@ -54,19 +55,22 @@ export async function loadedModels(): Promise<string[]> {
     return (j.models ?? []).map((m) => m.name);
   } catch { return []; }
 }
-/** 把模型從顯示卡／記憶體卸載（keep_alive 0），並等到真的卸掉（最多 20 秒） */
-export async function unload(model: string): Promise<void> {
+/**
+ * 把模型從顯示卡／記憶體卸載（keep_alive 0），並等到真的卸掉（預設最多 20 秒）。
+ * 模型正在載入時，Ollama 會等它載完才處理這個請求，所以中途停止載入也是送這個。
+ */
+export async function unload(model: string, maxMs = 20000): Promise<void> {
   try { await lfetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, keep_alive: 0 }) }); } catch { /* 沒開就算了 */ }
   const t0 = performance.now();
-  while (performance.now() - t0 < 20000) {
+  while (performance.now() - t0 < maxMs) {
     if (!(await loadedModels()).includes(model)) return;
     await new Promise((r) => setTimeout(r, 400));
   }
 }
 /** 預先載入模型（不產生文字），回傳是否成功 */
-export async function preload(model: string): Promise<boolean> {
+export async function preload(model: string, signal?: AbortSignal): Promise<boolean> {
   try {
-    const r = await lfetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, keep_alive: '10m' }) });
+    const r = await lfetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, keep_alive: '10m' }), signal });
     return r.ok;
   } catch { return false; }
 }

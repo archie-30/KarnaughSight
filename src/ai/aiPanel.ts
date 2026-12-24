@@ -33,10 +33,15 @@ export type ModelChoice = 'fast' | 'detail';
 let choice: ModelChoice = 'fast';
 let switching = '';
 export const modelChoice = () => choice;
-export const modelBusy = () => !!gen || booting;
+export const modelBusy = () => !!gen || booting || !!stopping;
+const locked = () => !!switching || !!stopping;
 export const modelSwitching = () => !!switching;
+/** 切換模型載入中按「取消」：停止載入並卸載新模型，維持原本的設定 */
+let swAc: AbortController | null = null;
+export const cancelSwitch = () => swAc?.abort();
 export async function switchModel(to: ModelChoice, onState: (text: string) => void): Promise<{ ok: boolean; msg: string }> {
   if (gen || booting) return { ok: false, msg: 'AI 正在回覆，等它完成或按「停止」後再切換' };
+  if (stopping) return { ok: false, msg: '正在停止載入，請稍等' };
   if (switching) return { ok: false, msg: '正在切換模型，請稍等' };
   if (to === choice) return { ok: true, msg: '' };
   const say = (t: string) => { switching = t; onState(t); if (el) { setState(t ? `<span class="ai-sw">${t}</span>` : ''); syncDock(); } };
@@ -50,18 +55,29 @@ export async function switchModel(to: ModelChoice, onState: (text: string) => vo
     // 先把其他已載入的模型全部卸載，確定都關掉了才載入新的，避免兩個同時佔用顯示卡
     for (const old of (await loadedModels()).filter((x) => x !== target)) { say(`正在關閉 ${old}…`); await unload(old); }
     say(`正在載入 ${target}（${to === 'detail' ? '26B 較大，約 30 秒～1 分鐘' : '約 10–30 秒'}）…`);
-    const ok = await preload(target);
+    swAc = new AbortController();
+    const ok = await preload(target, swAc.signal);
+    if (swAc.signal.aborted) {
+      swAc = null;
+      say(`正在停止載入 ${target}…`);
+      await unload(target, 120000);
+      return { ok: true, msg: `已取消，維持 ${choice === 'detail' ? '26B' : 'E4B'}` };
+    }
+    swAc = null;
     if (!ok) return { ok: false, msg: `載入 ${target} 失敗` };
     choice = to; model = target; found = d;
     if (el) q('#ai-model').textContent = model;
     return { ok: true, msg: `已切換到 ${target}` };
   } finally {
+    swAc = null;
     say('');
     if (el?.classList.contains('in') && cur && !cur.shown.length) begin(cur);
   }
 }
 let tick = 0;
 let booting = false; // 偵測 Ollama 中（還沒開始生成）也不能提問
+let bootAc: AbortController | null = null; // 偵測中按「停止」
+let stopping = ''; // 載入中按了停止：正在請 Ollama 卸載模型，期間不能提問
 let el: HTMLElement | null = null;
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -106,13 +122,13 @@ function ensure(): HTMLElement {
   wr.addEventListener('click', () => setAiW(AI_W, true));
   q('#ai-reset').addEventListener('click', () => { if (cur) restart(cur); });
   q('#ai-log').addEventListener('click', (e) => { if ((e.target as Element).closest('#ai-renew') && cur) restart(cur); });
-  q('#ai-stop').addEventListener('click', () => gen?.ac.abort());
+  q('#ai-stop').addEventListener('click', () => { if (gen) gen.ac.abort(); else bootAc?.abort(); });
   const inp = q<HTMLTextAreaElement>('#ai-in');
   // 輸入框隨內容長高，最多 5 行，超過才出現捲軸
   const grow = () => { inp.style.height = 'auto'; const max = 5 * 20 + 18; inp.style.height = `${Math.min(inp.scrollHeight + 2, max)}px`; inp.style.overflowY = inp.scrollHeight + 2 > max ? 'auto' : 'hidden'; };
   inp.addEventListener('input', () => { grow(); syncDock(); });
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); q<HTMLFormElement>('#ai-ask').requestSubmit(); } });
-  q('#ai-ask').addEventListener('submit', (e) => { e.preventDefault(); const t = inp.value.trim(); if (!t || gen || switching || !cur) return; inp.value = ''; grow(); ask(cur, t); });
+  q('#ai-ask').addEventListener('submit', (e) => { e.preventDefault(); const t = inp.value.trim(); if (!t || gen || locked() || !cur) return; inp.value = ''; grow(); ask(cur, t); });
   // 滑過有標記的文字：板上對應的零件／線高亮
   const log0 = q<HTMLElement>('#ai-log');
   let hovRef = '';
@@ -126,7 +142,7 @@ function ensure(): HTMLElement {
     cur?.opts.onRef?.(ids ? ids.split(',') : null);
   });
   log0.addEventListener('pointerleave', () => { if (hovRef) { hovRef = ''; log0.querySelectorAll('.ai-ref.on').forEach((x) => x.classList.remove('on')); cur?.opts.onRef?.(null); } });
-  q('#ai-sugg').addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLButtonElement>('[data-q]'); if (b && cur && !gen && !switching) ask(cur, b.dataset.q!); });
+  q('#ai-sugg').addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLButtonElement>('[data-q]'); if (b && cur && !gen && !locked()) ask(cur, b.dataset.q!); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && el?.classList.contains('in') && !document.querySelector('dialog[open]')) close(); });
   return el;
 }
@@ -176,7 +192,7 @@ export function openAi(key: string, sig: string, title: string, intro: string, b
   void el!.offsetWidth;
   el!.classList.add('in');
   render();
-  if (!c.shown.length && !gen && !booting && !switching) begin(c);
+  if (!c.shown.length && !gen && !booting && !locked()) begin(c);
   else if (!gen) q<HTMLTextAreaElement>('#ai-in').focus({ preventScroll: true });
 }
 
@@ -188,7 +204,7 @@ function adopt(c: Conv, p: Prob) {
 
 /** 重新解說：有新題目就換成新題目，沒有就照原題重問 */
 function restart(c: Conv) {
-  if (gen || booting || switching) return;
+  if (gen || booting || locked()) return;
   if (c.pend) adopt(c, c.pend); else { c.msgs = []; c.shown = []; c.suggest = []; }
   if (cur === c) q('#ai-title').textContent = c.title;
   begin(c);
@@ -202,8 +218,20 @@ async function begin(c: Conv) {
   bootT0 = performance.now();
   render();
   startTick();
-  found = await detect();
+  const bac = (bootAc = new AbortController());
+  const d = await detect(2500, bac.signal);
+  bootAc = null;
   booting = false;
+  // 偵測中按了停止：留下「已停止」，之後可按重新解說
+  if (bac.signal.aborted) {
+    c.shown.push({ role: 'assistant', text: '（已停止）' });
+    reveal = c.shown[c.shown.length - 1];
+    bootConv = null;
+    if (cur === c) await leaveStage();
+    finish();
+    return;
+  }
+  found = d;
   // 偵測時切到別的入口：這段照樣繼續跑完（回來時就是完整的對話），輪到的那段等它結束再開始
   if (!found.ok) { c.shown = []; bootConv = null; if (cur === c) showHelp(found.reason); else next(); return; }
   const m = pickModels(found.models);
@@ -268,7 +296,16 @@ async function run(c: Conv) {
   // 還沒出字就結束（停止／出錯）：載入動畫照樣先退場，結果再淡入
   if (!me.shown) { reveal = reply; if (cur === c) await leaveStage(); }
   while (showing) await sleep(30);
+  // 模型還在載入時按停止：斷線不會讓 Ollama 停下來，要請它把這次載入的模型卸載，確認卸掉才解鎖
+  const halt = ac.signal.aborted && !me.chars && loaded === false;
+  if (halt) { stopping = `正在停止載入 ${model}…`; setState(`<span class="ai-sw">${stopping}</span>`); }
   finish();
+  if (halt) {
+    await unload(model, 120000);
+    stopping = '';
+    if (el) { setState(''); syncDock(); }
+    next();
+  }
 }
 
 /** 第一個字到了：載入動畫等到停頓點退場，回覆框接著出現，之後邊生成邊顯示 */
@@ -295,7 +332,7 @@ function finish() {
 
 /** 生成時切到了另一個還沒開始的對話 → 現在輪到它 */
 function next() {
-  if (cur && !cur.shown.length && el?.classList.contains('in') && !gen && !booting && !switching) { begin(cur); return true; }
+  if (cur && !cur.shown.length && el?.classList.contains('in') && !gen && !booting && !locked()) { begin(cur); return true; }
   if (cur) render();
   return false;
 }
@@ -530,13 +567,13 @@ function setState(html: string) {
 function syncDock() {
   const busy = !!gen || booting;
   const inp = q<HTMLTextAreaElement>('#ai-in');
-  inp.disabled = !!switching || (!found?.ok && !busy);
-  inp.placeholder = switching ? '正在切換模型，完成後才能提問…' : busy ? '可以先打字，AI 回覆完再送出…' : found?.ok ? '問 AI 關於這題的問題…' : '連上 Ollama 後才能提問';
+  inp.disabled = locked() || (!found?.ok && !busy);
+  inp.placeholder = stopping ? '正在停止載入，完成後才能提問…' : switching ? '正在切換模型，完成後才能提問…' : busy ? '可以先打字，AI 回覆完再送出…' : found?.ok ? '問 AI 關於這題的問題…' : '連上 Ollama 後才能提問';
   q<HTMLButtonElement>('#ai-send').hidden = busy;
-  q<HTMLButtonElement>('#ai-send').disabled = busy || !!switching || !inp.value.trim() || !found?.ok;
+  q<HTMLButtonElement>('#ai-send').disabled = busy || locked() || !inp.value.trim() || !found?.ok;
   q<HTMLButtonElement>('#ai-stop').hidden = !busy;
-  q<HTMLElement>('#ai-sugg').classList.toggle('off', !!switching);
-  q<HTMLButtonElement>('#ai-reset').disabled = busy || !cur?.shown.length;
+  q<HTMLElement>('#ai-sugg').classList.toggle('off', locked());
+  q<HTMLButtonElement>('#ai-reset').disabled = busy || locked() || !cur?.shown.length;
 }
 
 /** 回覆框出現：區塊（段落／清單項目）逐行減速淡入，每行差 50ms，最多錯開 6 行 */
@@ -587,7 +624,7 @@ function render(streaming = false) {
   const wasLive = box.querySelector('.ai-msg.live .ai-foot-l');
   // 題目改過：對話照舊，最後面放一張卡片讓使用者決定要不要解說新題目
   const pend = cur.pend;
-  const note = pend ? `<div class="ai-note${cur.noteNew ? ' new' : ''}"><span>${cur.key === 'board' ? '電路板已改過，追問時會附上最新的接線。' : `題目已改成 ${esc(pend.intro.replace(/^請解說[^：]*：/, ''))}，這段對話是原本的題目。`}</span><button class="btn subtle" id="ai-renew"${gen || booting || switching ? ' disabled' : ''}>${cur.key === 'board' ? '重新解說目前的電路' : '解說新題目'}</button></div>` : '';
+  const note = pend ? `<div class="ai-note${cur.noteNew ? ' new' : ''}"><span>${cur.key === 'board' ? '電路板已改過，追問時會附上最新的接線。' : `題目已改成 ${esc(pend.intro.replace(/^請解說[^：]*：/, ''))}，這段對話是原本的題目。`}</span><button class="btn subtle" id="ai-renew"${gen || booting || locked() ? ' disabled' : ''}>${cur.key === 'board' ? '重新解說目前的電路' : '解說新題目'}</button></div>` : '';
   cur.noteNew = false;
   box.innerHTML = list.map((s, i) => bubble(s, i)).join('') + note;
   [...box.children].forEach((c, i) => {
@@ -602,7 +639,7 @@ function render(streaming = false) {
   const sg = q<HTMLElement>('#ai-sugg');
   const qs = gen ? [] : cur.suggest;
   sg.innerHTML = qs.length ? `${qs.slice(0, 2).map((x, i) => `<button class="ai-chip" data-q="${esc(x)}" style="--i:${i}">${esc(x)}</button>`).join('')}` : '';
-  if (!gen && !booting && !switching) setState('');
+  if (!gen && !booting && !locked()) setState('');
   syncDock();
   paintState();
 }

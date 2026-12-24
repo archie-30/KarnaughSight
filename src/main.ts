@@ -8,7 +8,7 @@ import { renderProcess } from './ui/processView';
 import { initBreadboard } from './ui/breadboardView';
 import { download, exportPng } from './ui/exportImage';
 import { rollText } from './ui/rollText';
-import { AI_ICON as ICON_AI, modelBusy, modelChoice, openAi, switchModel, type ModelChoice } from './ai/aiPanel';
+import { AI_ICON as ICON_AI, cancelSwitch, modelBusy, modelChoice, openAi, switchModel, type ModelChoice } from './ai/aiPanel';
 import { circuitPrompt, FALLBACK, simplifyPrompt } from './ai/prompts';
 import { layoutFor } from './logic/kmap';
 import { applyLayout, DUR_SMOOTH, EASE_SMOOTH, initDrag, loadLayout, reduced } from './ui/dragLayout';
@@ -83,7 +83,7 @@ function shell() {
         <span class="tb-menu-h">AI 模型</span>
         <button role="menuitemradio" data-model="fast" aria-checked="true">E4B<small>快速，預設</small></button>
         <button role="menuitemradio" data-model="detail" aria-checked="false">26B<small>較準確，較慢</small></button>
-        <span class="tb-menu-st" id="model-st" aria-live="polite"></span>
+        <div class="tb-menu-strow"><span class="tb-menu-st" id="model-st" aria-live="polite"></span><button class="tb-menu-x" id="model-cancel" type="button">取消</button></div>
         <span class="tb-menu-sep"></span>
         <button role="menuitem" data-act="png">匯出圖片<small id="png-sub">目前頁面</small></button>
         <span class="tb-menu-sep"></span>
@@ -646,7 +646,9 @@ shell();
     modelSt.classList.remove('warn');
     modelSt.dataset.busy = '1';
     fileMenu.classList.add('busy');
-    const r = await switchModel(to, (t) => { if (t) modelSt.textContent = t; });
+    // 載入新模型時才能取消（關閉舊模型那段很快，不給取消）
+    const r = await switchModel(to, (t) => { if (t) modelSt.textContent = t; fileMenu.classList.toggle('can-x', t.startsWith('正在載入')); });
+    fileMenu.classList.remove('can-x');
     delete modelSt.dataset.busy;
     fileMenu.classList.remove('busy');
     paintModel();
@@ -654,6 +656,7 @@ shell();
     modelSt.classList.toggle('warn', !r.ok);
     if (r.msg) toast(r.msg, !r.ok);
   });
+  $('#model-cancel').addEventListener('click', (e) => { e.stopPropagation(); cancelSwitch(); fileMenu.classList.remove('can-x'); });
   fileBtn.addEventListener('click', (e) => { e.stopPropagation(); setMenu(!fileMenu.classList.contains('open')); });
   document.addEventListener('click', (e) => { if (!(e.target as Element).closest('.tb-menu-wrap')) setMenu(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });
